@@ -27,7 +27,7 @@ export const loadHeight = src => new Promise((done, fail) => {
     const px = g.getImageData(0, 0, w, h).data
     const data = new Float32Array(w * h)
     for (let i = 0; i < data.length; i++) data[i] = (px[i * 4] + px[i * 4 + 1] + px[i * 4 + 2]) / 765
-    done({ w, h, data: soften(soften(data, w, h), w, h), src: c.toDataURL('image/png') })
+    done({ w, h, data: soften(soften(data, w, h), w, h), src: img.src })
   }
   img.src = src
 })
