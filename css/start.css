@@ -1,19 +1,38 @@
-.start { min-height: 100%; display: grid; grid-template-rows: auto 1fr; background: #17191b }
-.start h1 { padding: 44px 24px 36px; color: #f2f3f3; font-size: clamp(28px, 4vw, 52px); font-weight: 600; line-height: 1.1; letter-spacing: -.02em; text-align: center; text-wrap: balance }
-.choices { display: grid; grid-template-columns: 1fr 1fr }
-.choice { flex-direction: column; gap: 28px; padding: 40px clamp(20px, 5vw, 88px) 48px; border-radius: 0; white-space: normal }
-.choice strong { font-size: clamp(20px, 2.2vw, 30px); font-weight: 600 }
-.choice.light { background: #dfe2e6; color: #17191b }
-.choice.dark { background: #2a2e31; color: #f2f3f3 }
-.choice.light:hover { background: #eceef1 }
-.choice.dark:hover { background: #34393d }
-.choice .shot { display: block; width: 100%; max-width: 760px; border-radius: 10px; overflow: hidden; box-shadow: 0 18px 50px rgb(0 0 0 / .3); transition: transform .25s }
-.choice:hover .shot { transform: translateY(-6px) }
+.start { display: grid; grid-template-rows: auto 1fr; min-height: 100%; background: #000 }
+.start h1 { padding: 52px 24px 40px; font-size: clamp(30px, 4.4vw, 60px); font-weight: 600; line-height: 1.05; letter-spacing: -.025em; text-align: center; text-wrap: balance; animation: rise .5s var(--out) both }
+.choices { display: flex; border-top: 1px solid var(--line) }
+.choice { flex: 1 1 0; flex-direction: column; gap: 30px; min-width: 0; padding: 40px clamp(20px, 4vw, 72px) 56px; border-radius: 0; background: #000; white-space: normal; transition: flex-grow .45s var(--out), background-color .3s }
+.choice + .choice { border-left: 1px solid var(--line) }
+.choice:hover,
+.choice:focus-visible { flex-grow: 1.35; background: #0d0e0f }
+.choice:active:not(:disabled) { transform: none }
+.choice strong { font-size: clamp(22px, 2.4vw, 34px); font-weight: 600; transition: color .2s }
+.choice:hover strong { color: var(--accent) }
+.choice .shot { display: block; width: 100%; max-width: 860px; border-radius: 12px; overflow: hidden; box-shadow: 0 0 0 1px var(--line); animation: rise .6s .08s var(--out) both }
+.choice + .choice .shot { animation-delay: .16s }
 .choice svg { width: 100%; height: auto }
-.choice:focus-visible { outline: 4px solid #ffd23f; outline-offset: -8px }
+.choice:focus-visible { outline: 3px solid var(--accent); outline-offset: -8px }
+.choice .bar rect { fill: #141618; stroke: #303438 }
+.choice .side path { fill: #111315 }
+.choice .cell rect { fill: #33383c }
+.choice .note { fill: #ffe27a }
+.choice .march { fill: none; stroke: #80e0ff; stroke-width: 7; stroke-dasharray: 1; animation: march 4s infinite cubic-bezier(.5, 0, .3, 1) }
+.choice .tip { fill: #80e0ff; animation: tip 4s infinite }
+.choice .unit { animation: go 4s infinite cubic-bezier(.5, 0, .3, 1); offset-path: path("M150 285C215 285 250 265 300 225"); offset-rotate: 0deg }
+.choice .unit path { fill: #80e0ff; stroke: #111; stroke-width: 1.5 }
+.choice .foe { fill: #ff8080; stroke: #111; stroke-width: 1.5 }
+@keyframes march { 0%, 5% { stroke-dashoffset: 1 } 35%, 90% { stroke-dashoffset: 0; opacity: 1 } 98%, 100% { stroke-dashoffset: 0; opacity: 0 } }
+@keyframes tip { 0%, 30% { opacity: 0 } 37%, 90% { opacity: 1 } 98%, 100% { opacity: 0 } }
+@keyframes go { 0%, 38% { offset-distance: 0% } 80%, 100% { offset-distance: 88% } }
 @media (max-width: 760px) {
-  .start h1 { padding: 28px 20px 22px }
-  .choices { grid-template-columns: 1fr }
+  .start h1 { padding: 30px 20px 24px }
+  .choices { flex-direction: column }
   .choice { gap: 14px; padding: 22px }
+  .choice + .choice { border-top: 1px solid var(--line); border-left: 0 }
   .choice .shot { max-width: 420px }
+}
+@media (prefers-reduced-motion: reduce) {
+  .choice .march,
+  .choice .tip,
+  .choice .unit { animation: none }
 }
