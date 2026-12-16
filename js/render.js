@@ -90,11 +90,11 @@ const draw = {
   },
   obj: (i, pts) => {
     const b = box(pts)
-    return `<ellipse cx="${b.x + b.w / 2}" cy="${b.y + b.h / 2}" rx="${b.w / 2}" ry="${b.h / 2}" fill="transparent" stroke="${i.color}" stroke-width="${i.w}"/>${label(i.label, b.x + b.w / 2, b.y - 12, 24)}`
+    return `<ellipse cx="${b.x + b.w / 2}" cy="${b.y + b.h / 2}" rx="${b.w / 2}" ry="${b.h / 2}" fill="none" stroke="transparent" stroke-width="${Math.max(i.w, 24)}"/><ellipse cx="${b.x + b.w / 2}" cy="${b.y + b.h / 2}" rx="${b.w / 2}" ry="${b.h / 2}" fill="none" stroke="${i.color}" stroke-width="${i.w}"/>${label(i.label, b.x + b.w / 2, b.y - 12, 24)}`
   },
   aa: (i, pts) => {
     const b = box(pts)
-    return `<ellipse cx="${b.x + b.w / 2}" cy="${b.y + b.h / 2}" rx="${b.w / 2}" ry="${b.h / 2}" fill="transparent" stroke="${i.color}" stroke-width="${i.w}" stroke-dasharray="${i.w * 4} ${i.w * 3}"/>${label(i.label, b.x + b.w / 2, b.y - 12, 24)}`
+    return `<ellipse cx="${b.x + b.w / 2}" cy="${b.y + b.h / 2}" rx="${b.w / 2}" ry="${b.h / 2}" fill="none" stroke="transparent" stroke-width="${Math.max(i.w, 24)}"/><ellipse cx="${b.x + b.w / 2}" cy="${b.y + b.h / 2}" rx="${b.w / 2}" ry="${b.h / 2}" fill="none" stroke="${i.color}" stroke-width="${i.w}" stroke-dasharray="${i.w * 4} ${i.w * 3}"/>${label(i.label, b.x + b.w / 2, b.y - 12, 24)}`
   },
   los: (i, [p], ctx) => {
     const seen = ctx.sight?.(i, p)
@@ -104,7 +104,7 @@ const draw = {
 }
 
 export const itemSVG = (item, pts, ctx, alpha = 1) =>
-  `<g data-id="${item.id}" opacity="${alpha}">${draw[item.type](item, pts, ctx)}</g>`
+  `<g data-id="${item.id}"${item.lockPos ? ' class="fixed"' : ''} opacity="${alpha}">${draw[item.type](item, pts, ctx)}</g>`
 
 const depth = { image: 0, los: 1 }
 export const stacked = items => [...items].sort((a, b) => (depth[a.type] ?? 2) - (depth[b.type] ?? 2))
