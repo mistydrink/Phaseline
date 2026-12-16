@@ -1,15 +1,26 @@
-import { resolve } from './store.js'
-import { itemSVG, stacked, bounds } from './render.js'
+import { resolve, sorted, pack } from './store.js'
+import { body, bounds } from './render.js'
 import { box } from './geometry.js'
+import { blobOf, levels } from './assets.js'
 
-const data = async src => {
-  if (src.startsWith('data:')) return src
-  const blob = await (await fetch(src)).blob()
-  return new Promise(done => {
-    const r = new FileReader()
-    r.onload = () => done(r.result)
-    r.readAsDataURL(blob)
-  })
+const small = new Map()
+
+const bitmap = async (src, level, files) => {
+  if (level !== levels[0]) {
+    const blob = await blobOf(src, level, files)
+    return blob && createImageBitmap(blob)
+  }
+  if (!small.has(src)) {
+    const blob = await blobOf(src, level, files)
+    if (!blob) return null
+    small.set(src, await createImageBitmap(blob))
+    if (small.size > 10) {
+      const [old, map] = small.entries().next().value
+      map.close()
+      small.delete(old)
+    }
+  }
+  return small.get(src)
 }
 
 const picture = src => new Promise((done, fail) => {
@@ -19,34 +30,62 @@ const picture = src => new Promise((done, fail) => {
   img.src = src
 })
 
-export const frame = board => {
-  const all = board.phases.flatMap((_, n) => board.items.map(i => [i, resolve(i, n)]).filter(([, p]) => p).map(([i, p]) => bounds(i, p)))
-  if (!all.length) return { x: 0, y: 0, w: 1600, h: 900 }
+const shown = (board, focus) => sorted([...board.items]).filter(i => !i.hide && (!focus || i.id === focus || i.on === focus))
+
+export const frame = (board, focus) => {
+  const map = focus && board.items.find(i => i.id === focus)
+  if (map) return box(map.k[0])
+  const all = shown(board).flatMap(i => Object.values(i.k).map(p => bounds(i, p)))
+  if (!all.length) return { x: 0, y: 0, w: 1600, h: 1000 }
   const b = box(all.flatMap(q => [[q.x, q.y], [q.x + q.w, q.y + q.h]]))
   return { x: b.x - 20, y: b.y - 20, w: b.w + 40, h: b.h + 40 }
 }
 
-export const still = (board, phase, ctx, area) => {
-  const b = area || frame(board)
-  const body = stacked(board.items).map(i => {
+export const paint = async (c, board, phase, { focus, level = levels[0], sight, cover } = {}) => {
+  let b = frame(board, focus)
+  if (cover) {
+    const want = c.width / c.height
+    const [w, h] = b.w / b.h > want ? [b.w, b.w / want] : [b.h * want, b.h]
+    b = { x: b.x - (w - b.w) / 2, y: b.y - (h - b.h) / 2, w, h }
+  }
+  const s = c.width / b.w
+  const items = shown(board, focus)
+  const drawn = []
+  for (const i of items) if (i.type === 'image') drawn.push([i, await bitmap(i.src, level, board.files).catch(() => null)])
+  const marks = items.map(i => {
     const pts = resolve(i, phase)
-    return pts ? itemSVG(i, pts, ctx) : ''
+    return pts ? body(i, pts, { grow: 1, sight }) : ''
   }).join('')
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${b.x} ${b.y} ${b.w} ${b.h}" font-family="IBM Plex Sans, Arial, sans-serif" preserveAspectRatio="xMidYMid slice"><rect x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" fill="#1b1d1f"/>${body}</svg>`
+  const url = marks && URL.createObjectURL(new Blob([`<svg xmlns="http://www.w3.org/2000/svg" width="${c.width}" height="${c.height}" viewBox="${b.x} ${b.y} ${b.w} ${b.h}" font-family="IBM Plex Sans, Arial, sans-serif">${marks}</svg>`], { type: 'image/svg+xml' }))
+  const over = url && await picture(url).catch(() => null)
+  const g = c.getContext('2d')
+  g.fillStyle = '#000'
+  g.fillRect(0, 0, c.width, c.height)
+  for (const [i, map] of drawn) {
+    if (!map) continue
+    const at = box(i.k[0])
+    const [x, y, w, h] = i.crop || [0, 0, 1, 1]
+    g.filter = `brightness(${i.light}) contrast(${i.contrast}) saturate(${i.tone})`
+    g.drawImage(map, x * map.width, y * map.height, w * map.width, h * map.height, (at.x - b.x) * s, (at.y - b.y) * s, at.w * s, at.h * s)
+    if (level !== levels[0]) map.close()
+  }
+  g.filter = 'none'
+  if (over) g.drawImage(over, 0, 0, c.width, c.height)
+  if (url) URL.revokeObjectURL(url)
 }
 
-export const asset = board => src => src.startsWith('asset:') ? board.assets?.[src.slice(6)] || '' : src
+let line = Promise.resolve()
+export const thumb = (c, board, phase, options) => {
+  const turn = c.turn = {}
+  line = line.then(() => c.turn === turn && paint(c, board, phase, { cover: true, ...options })).catch(() => {})
+  return line
+}
 
-const canvas = async (board, phase, ctx, width) => {
-  const found = new Map()
-  const find = asset(board)
-  for (const i of board.items) if (i.type === 'image') found.set(i.src, await data(find(i.src)))
-  const b = frame(board)
-  const c = Object.assign(document.createElement('canvas'), { width, height: Math.round(width * b.h / b.w) })
-  const svg = still(board, phase, { ...ctx, asset: s => found.get(s) }, b).replace('<svg ', `<svg width="${c.width}" height="${c.height}" `)
-  const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }))
-  c.getContext('2d').drawImage(await picture(url), 0, 0, c.width, c.height)
-  URL.revokeObjectURL(url)
+const canvas = async (board, phase, options, width) => {
+  const b = frame(board, options.focus)
+  const s = Math.min(width / b.w, 5000 / b.h)
+  const c = Object.assign(document.createElement('canvas'), { width: Math.round(b.w * s), height: Math.round(b.h * s) })
+  await paint(c, board, phase, { ...options, level: 0 })
   return c
 }
 
@@ -56,7 +95,7 @@ const save = (blob, name) => {
   setTimeout(() => URL.revokeObjectURL(a.href), 5000)
 }
 
-const blobOf = (c, type, q) => new Promise(done => c.toBlob(done, type, q))
+const flat = (c, type, q) => new Promise(done => c.toBlob(done, type, q))
 const file = t => t.replace(/[^\p{L}\p{N} _-]+/gu, '').trim() || 'board'
 
 const orderPages = board => {
@@ -132,7 +171,7 @@ const pdf = async pages => {
     const tall = c.height > c.width
     const pw = tall ? 595 : 842
     const ph = Math.round(pw * c.height / c.width)
-    const jpg = new Uint8Array(await (await blobOf(c, 'image/jpeg', 0.9)).arrayBuffer())
+    const jpg = new Uint8Array(await (await flat(c, 'image/jpeg', 0.9)).arrayBuffer())
     const draw = `q ${pw} 0 0 ${ph} 0 0 cm /I Do Q`
     obj(n, () => push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pw} ${ph}] /Contents ${n + 1} 0 R /Resources << /XObject << /I ${n + 2} 0 R >> >> >>`))
     obj(n + 1, () => push(`<< /Length ${draw.length} >>\nstream\n${draw}\nendstream`))
@@ -148,15 +187,16 @@ const pdf = async pages => {
   return new Blob(parts, { type: 'application/pdf' })
 }
 
-export const exportBoard = async (board, { type, phases, order }, ctx) => {
+export const exportBoard = async (board, { type, phases, order, focus, sight }) => {
   await document.fonts?.ready
   const name = file(board.title)
-  if (type === 'file') return save(new Blob([JSON.stringify(board)], { type: 'application/json' }), `${name}.phaseline`)
+  const options = { focus, sight }
+  if (type === 'file') return save(new Blob([JSON.stringify(await pack(board))], { type: 'application/json' }), `${name}.phaseline`)
   if (type === 'png') {
-    for (const n of phases) save(await blobOf(await canvas(board, n, ctx, 2400), 'image/png'), phases.length > 1 ? `${name} ${file(board.phases[n].name)}.png` : `${name}.png`)
+    for (const n of phases) save(await flat(await canvas(board, n, options, 2600), 'image/png'), phases.length > 1 ? `${name} ${file(board.phases[n].name)}.png` : `${name}.png`)
     return
   }
   const pages = order ? orderPages(board) : []
-  for (const n of phases) pages.push(await canvas(board, n, ctx, 2000))
+  for (const n of phases) pages.push(await canvas(board, n, options, 2000))
   save(await pdf(pages), `${name}.pdf`)
 }
