@@ -1,11 +1,11 @@
-import { Doc, prefs, uid } from './store.js'
+import { Doc, prefs, uid, cleanClip } from './store.js'
 import { Board } from './board.js'
 import { icon } from './icons.js'
 import { affiliations } from './symbols.js'
 import { bounds, esc } from './render.js'
 import { still, asset } from './export.js'
 import { loadHeight } from './los.js'
-import { tools, button, colors, toolPanel, selectPanel, orderPanel } from './panels.js'
+import { tools, button, colors, toolPanel, selectPanel, orderPanel, menuPanel } from './panels.js'
 import { historyDialog, exportDialog, accessDialog } from './dialogs.js'
 
 const shells = {
@@ -15,6 +15,8 @@ const shells = {
     <aside class="right"><div class="users"></div><div class="tabs"></div><div class="phases"></div><div class="plan"></div></aside></div>`,
   miro: `<main class="stage"></main><header class="bar"></header><div class="share"></div><div class="tools"></div><div class="ctx"></div><div class="phases"></div><div class="zoom"></div><aside class="plan"></aside>`
 }
+
+let clip = null
 
 const shrink = (src, max) => new Promise((done, fail) => {
   const img = new Image()
@@ -49,6 +51,7 @@ export const editor = (root, saved) => {
     tool: () => panels(),
     phase: () => refresh(),
     view: () => follow(),
+    menu: e => menu(e),
     inset: () => el.classList.contains('present') || strat ? [30, 30, 30, 30] : innerWidth <= 760 ? [124, 12, 124, 12] : [76, 30, 84, 84]
   })
   board.el.dataset.tool = 'select'
@@ -158,6 +161,36 @@ export const editor = (root, saved) => {
     ctx.style.top = `${top}px`
   }
 
+  const shut = () => $('.menu')?.remove()
+  const menu = e => {
+    shut()
+    const m = document.createElement('div')
+    m.className = 'menu'
+    m.setAttribute('role', 'menu')
+    m.innerHTML = menuPanel(board, clip)
+    el.append(m)
+    const r = el.getBoundingClientRect()
+    m.style.left = `${Math.max(8, Math.min(e.clientX - r.left, r.width - m.offsetWidth - 8))}px`
+    m.style.top = `${Math.max(8, Math.min(e.clientY - r.top, r.height - m.offsetHeight - 8))}px`
+    m.querySelector('button:not(:disabled)')?.focus()
+  }
+
+  const pack = () => {
+    const items = board.lift()
+    const assets = {}
+    for (const i of items) if (i.src?.startsWith('asset:')) assets[i.src.slice(6)] = doc.board.assets[i.src.slice(6)]
+    clip = { items, assets }
+    return 'phaseline:' + JSON.stringify(clip)
+  }
+  const unpack = data => {
+    const items = cleanClip(data?.items).filter(i => !i.src?.startsWith('asset:') || doc.board.assets?.[i.src.slice(6)] || /^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(data.assets?.[i.src.slice(6)]))
+    for (const i of items) {
+      const id = i.src?.startsWith('asset:') && i.src.slice(6)
+      if (id && !doc.board.assets?.[id]) doc.board.assets = { ...doc.board.assets, [id]: data.assets[id] }
+    }
+    board.paste(items)
+  }
+
   const put = async (file, at) => {
     const url = URL.createObjectURL(file)
     try {
@@ -204,7 +237,10 @@ export const editor = (root, saved) => {
     else if (document.fullscreenElement) await document.exitFullscreen().catch(() => {})
     requestAnimationFrame(() => {
       const v = doc.board.phases[board.phase].view
-      on && v ? board.fly(board.aim(v)) : board.fit()
+      if (on && v) {
+        board.view = board.aim(v)
+        board.paint()
+      } else board.fit()
     })
   }
 
@@ -221,6 +257,7 @@ export const editor = (root, saved) => {
   }
 
   const tune = (key, value) => {
+    if (key === 'span') return board.span(value)
     if (['color', 'symcolor', 'notecolor'].includes(key)) return recolor(value)
     if (board.sel.size) {
       for (const id of board.sel) doc.item(id)[key] = value
@@ -237,8 +274,20 @@ export const editor = (root, saved) => {
 
   const act = (name, value) => {
     const n = Number(value)
+    if (name !== 'play') board.settle()
     const b = doc.board
     const does = {
+      finish: () => board.close(),
+      unpoint: () => board.unpoint(),
+      clip: () => pack(),
+      cut: () => {
+        pack()
+        doc.remove([...board.sel])
+      },
+      paste: () => unpack(clip),
+      all: () => board.select(doc.board.items.filter(i => !i.lockPos && board.pts(i)).map(i => i.id)),
+      group: () => board.group(true),
+      ungroup: () => board.group(false),
       tool: () => value === 'image' ? choose('image') : board.setTool(value),
       color: () => recolor(value) && doc.commit('Changed color'),
       symcolor: () => recolor(value) && doc.commit('Changed color'),
@@ -312,8 +361,10 @@ export const editor = (root, saved) => {
     const b = e.target.closest('[data-act]')
     if (!b) return
     const [name, ...rest] = b.dataset.act.split(':')
+    shut()
     act(name, rest.join(':'))
   })
+  el.addEventListener('pointerdown', e => { if (!e.target.closest('.menu')) shut() }, true)
   el.addEventListener('input', e => {
     const key = e.target.dataset.live
     if (!key || e.target.tagName === 'SELECT' || e.target.type === 'checkbox') return
@@ -327,7 +378,7 @@ export const editor = (root, saved) => {
     if (t.dataset.live) {
       if (t.tagName === 'SELECT') tune(t.dataset.live, t.value)
       if (t.type === 'checkbox') tune(t.dataset.live, t.checked)
-      doc.commit(t.type === 'color' ? 'Changed color' : 'Changed style')
+      doc.commit(t.type === 'color' ? 'Changed color' : t.dataset.live === 'label' ? 'Renamed an object' : 'Changed style')
       panels()
     } else if (t.dataset.order) {
       doc.board.order[t.dataset.order] = t.value
@@ -379,10 +430,25 @@ export const editor = (root, saved) => {
       e.preventDefault()
       fn()
     }
+    if ($('.menu')) {
+      const all = [...$('.menu').querySelectorAll('button:not(:disabled)')]
+      const at = all.indexOf(document.activeElement)
+      if (k === 'escape') return run(() => {
+        shut()
+        board.el.focus()
+      })
+      if (k === 'arrowdown') return run(() => all[(at + 1) % all.length].focus())
+      if (k === 'arrowup') return run(() => all.at(at - 1).focus())
+    }
+    if (board.corners && ((mod && k === 'z') || k === 'backspace')) return run(() => board.unpoint())
+    if (mod && k === 'g' && board.sel.size) return run(() => board.group(!e.shiftKey))
     if (mod && k === 'z') return run(() => e.shiftKey ? doc.redo() : doc.undo())
     if (mod && k === 'y') return run(() => doc.redo())
     if (mod && k === 'd' && board.sel.size) return run(() => board.copy())
-    if (mod && k === 'a') return run(() => board.select(doc.board.items.filter(i => !i.lockPos && board.pts(i)).map(i => i.id)))
+    if (mod && k === 'a') return run(() => {
+      if (board.tool !== 'select') board.setTool('select')
+      act('all')
+    })
     if (mod || e.altKey) return
     if (k === ' ' && !e.target.closest('button, a')) return run(() => { board.space = true })
     if (el.classList.contains('present')) {
@@ -392,9 +458,14 @@ export const editor = (root, saved) => {
       return
     }
     if ((k === 'delete' || k === 'backspace') && board.sel.size) return run(() => doc.remove([...board.sel]))
-    if (k === 'enter' && board.corners) return run(() => board.setTool('select'))
+    if (k === 'enter' && board.corners) return run(() => board.close())
+    if (k === '=' || k === '+') return run(() => board.zoom(1.25))
+    if (k === '-') return run(() => board.zoom(0.8))
+    if (k === '0') return run(() => board.fit())
+    if (k === 'pagedown') return run(() => act('go', board.phase + 1))
+    if (k === 'pageup') return run(() => act('go', board.phase - 1))
     if (k === 'escape') return run(() => {
-      board.corners = null
+      if (board.corners) return board.close()
       board.setTool('select')
       board.select([])
     })
@@ -406,18 +477,34 @@ export const editor = (root, saved) => {
   const release = e => { if (e.key === ' ') board.space = false }
   const paste = e => {
     const f = [...e.clipboardData.files].find(x => x.type.startsWith('image/'))
-    if (f && !typing(e.target)) put(f)
+    if (typing(e.target) || document.querySelector('dialog[open]')) return
+    const text = e.clipboardData.getData('text/plain')
+    if (text.startsWith('phaseline:')) {
+      try {
+        unpack(JSON.parse(text.slice(10)))
+      } catch {}
+    } else if (f) put(f, board.cursor)
   }
+  const copy = e => {
+    if (typing(e.target) || !board.sel.size || document.querySelector('dialog[open]')) return
+    e.preventDefault()
+    e.clipboardData.setData('text/plain', pack())
+    if (e.type === 'cut') doc.remove([...board.sel])
+  }
+  const flush = () => document.activeElement?.blur?.()
   const screen = () => { if (!document.fullscreenElement && el.classList.contains('present')) present(false) }
   addEventListener('keydown', keys)
   addEventListener('keyup', release)
   addEventListener('paste', paste)
+  addEventListener('copy', copy)
+  addEventListener('cut', copy)
+  addEventListener('pagehide', flush)
   document.addEventListener('fullscreenchange', screen)
 
   const stop = doc.watch(refresh)
   refresh()
   requestAnimationFrame(() => {
-    board.fit(true)
+    board.fit()
     board.render()
     if (doc.board.height) terrain(doc.board.height).then(() => board.render())
   })
@@ -429,6 +516,9 @@ export const editor = (root, saved) => {
     removeEventListener('keydown', keys)
     removeEventListener('keyup', release)
     removeEventListener('paste', paste)
+    removeEventListener('copy', copy)
+    removeEventListener('cut', copy)
+    removeEventListener('pagehide', flush)
     document.removeEventListener('fullscreenchange', screen)
   }
 }
