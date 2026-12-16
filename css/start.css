@@ -1,0 +1,19 @@
+.start { min-height: 100%; display: grid; grid-template-rows: auto 1fr; background: #17191b }
+.start h1 { padding: 44px 24px 36px; color: #f2f3f3; font-size: clamp(28px, 4vw, 52px); font-weight: 600; line-height: 1.1; letter-spacing: -.02em; text-align: center; text-wrap: balance }
+.choices { display: grid; grid-template-columns: 1fr 1fr }
+.choice { flex-direction: column; gap: 28px; padding: 40px clamp(20px, 5vw, 88px) 48px; border-radius: 0; white-space: normal }
+.choice strong { font-size: clamp(20px, 2.2vw, 30px); font-weight: 600 }
+.choice.light { background: #dfe2e6; color: #17191b }
+.choice.dark { background: #2a2e31; color: #f2f3f3 }
+.choice.light:hover { background: #eceef1 }
+.choice.dark:hover { background: #34393d }
+.choice .shot { display: block; width: 100%; max-width: 760px; border-radius: 10px; overflow: hidden; box-shadow: 0 18px 50px rgb(0 0 0 / .3); transition: transform .25s }
+.choice:hover .shot { transform: translateY(-6px) }
+.choice svg { width: 100%; height: auto }
+.choice:focus-visible { outline: 4px solid #ffd23f; outline-offset: -8px }
+@media (max-width: 760px) {
+  .start h1 { padding: 28px 20px 22px }
+  .choices { grid-template-columns: 1fr }
+  .choice { gap: 14px; padding: 22px }
+  .choice .shot { max-width: 420px }
+}
