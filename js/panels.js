@@ -30,6 +30,9 @@ const pick = (name, key, value, options) =>
 const check = (name, key, on) => `<label class="check"><input type="checkbox" data-live="${key}" ${on ? 'checked' : ''}><span>${name}</span></label>`
 const segment = (act, value, options) => `<div class="segment">${Object.entries(options).map(([k, v]) => `<button type="button" data-act="${act}:${k}" class="${k === value ? 'on' : ''}" aria-pressed="${k === value}">${v}</button>`).join('')}</div>`
 
+export const spans = { one: 'This phase', on: 'This phase on', all: 'Every phase' }
+const spanOf = i => i.only != null ? 'one' : i.k[0] ? 'all' : 'on'
+
 export const toolPanel = (board, field) => {
   const s = board.style
   if (board.tool === 'sym') return `
@@ -45,6 +48,7 @@ export const toolPanel = (board, field) => {
     ${['text', 'ping'].includes(board.tool) ? '' : range('Width', 'w', s.w, 1, 40)}
     ${board.tool === 'arrow' ? range('Head', 'head', s.head, 8, 120) : ''}
     ${['arrow', 'line', 'rect', 'ellipse'].includes(board.tool) ? check('Dashed', 'dash', s.dash) : ''}
+    ${board.tool === 'poly' ? `<div class="row"><button type="button" data-act="unpoint" ${board.corners ? '' : 'disabled'}>Undo point</button><button type="button" class="primary" data-act="finish" ${board.corners?.length > 2 ? '' : 'disabled'}>Finish</button></div>` : ''}
     ${board.tool === 'pen' ? check('Clean shapes', 'clean', s.clean) : ''}`
   return ''
 }
@@ -58,6 +62,7 @@ export const selectPanel = (board, field) => {
   const all = key => picked.every(p => p[key])
   return `
     ${t !== 'image' ? colors(i.color || (t === 'sym' ? affiliations[i.aff].color : '')) : ''}
+    ${one && ['sym', 'rect', 'ellipse', 'pl', 'axis', 'obj', 'aa'].includes(t) ? `<label class="field"><span>Label</span><input data-live="label" value="${esc(i.label)}" maxlength="60"></label>` : ''}
     ${one && t === 'sym' ? pick('Size', 'ech', i.ech, echelons) : ''}
     ${one && t === 'bdy' ? pick('Size', 'ech', i.ech, { squad: 'Squad', section: 'Section', platoon: 'Platoon', company: 'Company', battalion: 'Battalion' }) : ''}
     ${one && ['arrow', 'line', 'pen', 'rect', 'ellipse', 'poly', 'pl', 'bdy', 'obj', 'aa'].includes(t) ? range('Width', 'w', i.w, 1, 60) : ''}
@@ -66,6 +71,7 @@ export const selectPanel = (board, field) => {
     ${one && ['rect', 'ellipse', 'poly'].includes(t) ? range('Fill', 'fill', i.fill ?? 0.15, 0, 1, 0.05, v => `${Math.round(v * 100)}%`) : ''}
     ${one && ['arrow', 'line', 'rect', 'ellipse', 'pen'].includes(t) ? check('Dashed', 'dash', i.dash) : ''}
     ${one && t === 'los' ? range('Range', 'range', Math.round(i.range), 40, 1600) + range('Eye height', 'eye', i.eye, 0, 60) + range('Relief', 'relief', i.relief, 10, 600) + `<button type="button" class="wide" data-act="height">${icon('image')}<span>${field ? 'Replace heightmap' : 'Add heightmap'}</span></button>` : ''}
+    ${board.doc.board.phases.length > 1 ? pick('Show in', 'span', spanOf(i), spans) : ''}
     <div class="locks">
       <button type="button" data-act="lockSize" class="${all('lockSize') ? 'on' : ''}" aria-pressed="${all('lockSize')}">${icon('lock', 16)}<span>Lock size</span></button>
       <button type="button" data-act="lockPos" class="${all('lockPos') ? 'on' : ''}" aria-pressed="${all('lockPos')}">${icon('lock', 16)}<span>Lock position</span></button>
@@ -89,4 +95,15 @@ export const orderPanel = (board, phase) => {
     <section><h3>4. Sustainment</h3>${area('sustainment', board.order.sustainment, 'Sustainment', 2)}</section>
     <section><h3>5. Command and signal</h3>${area('command', board.order.command, 'Command and signal', 2)}</section>
   </div>`
+}
+
+export const menuPanel = (board, clip) => {
+  const picked = [...board.sel].map(id => board.doc.item(id)).filter(Boolean)
+  const row = (act, name, key = '', off) => `<button type="button" role="menuitem" data-act="${act}" ${off ? 'disabled' : ''}><span>${name}</span><kbd>${key}</kbd></button>`
+  const all = key => picked.every(i => i[key])
+  if (!picked.length) return row('paste', 'Paste', 'Ctrl+V', !clip) + row('all', 'Select all', 'Ctrl+A') + '<hr>' + row('fit', 'Fit', '0')
+  return row('clip', 'Copy', 'Ctrl+C') + row('cut', 'Cut', 'Ctrl+X', all('lockPos')) + row('paste', 'Paste', 'Ctrl+V', !clip) + row('copy', 'Duplicate', 'Ctrl+D') + '<hr>'
+    + (picked.length > 1 && !picked.every(i => i.group && i.group === picked[0].group) ? row('group', 'Group', 'Ctrl+G') : '') + (picked.some(i => i.group) ? row('ungroup', 'Ungroup', 'Ctrl+Shift+G') : '')
+    + row('front', 'Bring to front') + row('behind', 'Send to back') + '<hr>'
+    + row('lockSize', all('lockSize') ? 'Unlock size' : 'Lock size') + row('lockPos', all('lockPos') ? 'Unlock position' : 'Lock position') + '<hr>' + row('delete', 'Delete', 'Del', all('lockPos'))
 }
