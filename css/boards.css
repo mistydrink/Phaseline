@@ -1,0 +1,24 @@
+.home { min-height: 100%; background: var(--bg); color: var(--text) }
+.home > header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 14px 28px; border-bottom: 1px solid var(--line); background: var(--panel) }
+.brand { display: flex; align-items: center; gap: 10px; margin-right: auto; color: inherit; font-size: 18px; font-weight: 700; text-decoration: none }
+.search { display: flex; align-items: center; gap: 8px; padding-left: 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg) }
+.search input { width: 220px; border: 0; background: none; padding-left: 0 }
+.home main { max-width: 1400px; margin: 0 auto; padding: 36px 28px 60px }
+.top { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin-bottom: 24px }
+.top h1 { font-size: 30px; font-weight: 600; line-height: 1.2 }
+.top .primary { margin-left: auto }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: 24px }
+.card { display: grid; grid-template-columns: 1fr auto auto; align-items: center }
+.card a { grid-column: 1 / -1; display: grid; gap: 10px; color: inherit; text-decoration: none }
+.card .thumb { display: block; aspect-ratio: 16 / 10; border-radius: 8px; overflow: hidden; outline: 1px solid var(--line); transition: outline-color .15s }
+.card a:hover .thumb { outline: 2px solid var(--accent) }
+.card .thumb svg { width: 100%; height: 100% }
+.card strong { font-size: 16px; font-weight: 600; overflow-wrap: anywhere }
+.card time,
+.none { color: var(--soft) }
+@media (max-width: 760px) {
+  .home > header,
+  .home main { padding-left: 16px; padding-right: 16px }
+  .search { order: 3; flex: 1 1 100% }
+  .search input { width: 100% }
+}
