@@ -1,0 +1,144 @@
+*,
+*::before,
+*::after { box-sizing: border-box }
+html,
+body,
+#root { height: 100% }
+body {
+  margin: 0;
+  font: 400 14px/1.5 "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  --bg: #111315;
+  --panel: #1e2123;
+  --raise: #2e3235;
+  --line: #3d4246;
+  --text: #f2f3f3;
+  --soft: #abb1b6;
+  --accent: #ffd23f;
+  --on: #17191b;
+  --dot: #2b2f32;
+  background: var(--bg);
+  color: var(--text);
+}
+.miro,
+.light {
+  --bg: #f1f2f4;
+  --panel: #ffffff;
+  --raise: #eceef1;
+  --line: #d3d7dc;
+  --text: #17191b;
+  --soft: #59616a;
+  --accent: #17191b;
+  --on: #ffffff;
+  --dot: #c9cdd2;
+}
+[hidden] { display: none !important }
+h1,
+h2,
+h3,
+p,
+ol,
+ul { margin: 0; padding: 0 }
+ol,
+ul { list-style: none }
+svg { display: block }
+button,
+input,
+select,
+textarea { font: inherit; color: inherit }
+button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--raise);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color .15s, color .15s;
+}
+button:hover { background: var(--line) }
+button.on { background: var(--accent); color: var(--on) }
+button:disabled { opacity: .45; cursor: default }
+button.primary { background: var(--accent); color: var(--on); font-weight: 600 }
+button.danger { background: #c62f2f; color: #fff; font-weight: 600 }
+button.plain { background: none; padding: 0 9px }
+button.plain:hover { background: var(--raise) }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
+input,
+select,
+textarea {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg);
+  padding: 7px 10px;
+}
+textarea { display: block; width: 100%; resize: vertical; line-height: 1.5 }
+::placeholder { color: var(--soft); opacity: 1 }
+.segment { display: flex; gap: 2px; padding: 3px; border-radius: 8px; background: var(--raise) }
+.segment button { flex: 1 1 auto; min-height: 30px; padding: 0 10px; background: none }
+.segment button.on { background: var(--accent) }
+.star.on { background: none; color: #e0a800 }
+.star.on svg { fill: currentColor }
+.dialog {
+  width: min(520px, calc(100vw - 32px));
+  max-height: calc(100vh - 48px);
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel);
+  color: var(--text);
+}
+.dialog::backdrop { background: rgb(0 0 0 / .55) }
+.dialog > header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px }
+.dialog h2 { font-size: 18px; font-weight: 600; overflow-wrap: anywhere }
+.dialog .close { padding: 0 8px; background: none }
+.dialog.big { width: min(1180px, calc(100vw - 32px)) }
+.dialog.small { width: min(380px, calc(100vw - 32px)) }
+.row { display: flex; align-items: center; gap: 6px }
+.row.end { justify-content: flex-end }
+.history { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 20px }
+.history .preview { align-self: start; border-radius: 8px; overflow: hidden }
+.history .preview svg { width: 100%; height: auto }
+.history .side { display: flex; flex-direction: column; gap: 12px }
+.history ol { display: grid; align-content: start; gap: 4px; height: min(52vh, 480px); overflow: auto }
+.history li button { width: 100%; min-height: 44px; justify-content: space-between; background: none; text-align: left }
+.history li button:hover { background: var(--raise) }
+.history li button.on { background: var(--accent) }
+.history li span { overflow: hidden; text-overflow: ellipsis }
+.history time { font-size: 12px; font-variant-numeric: tabular-nums }
+.export { display: grid; gap: 16px }
+.export input[type=radio] { position: absolute; opacity: 0; pointer-events: none }
+.export .segment label { flex: 1; text-align: center; border-radius: 6px; cursor: pointer }
+.export .segment span { display: block; padding: 6px; border-radius: 6px }
+.export .segment input:checked + span { background: var(--accent); color: var(--on) }
+.export .segment input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px }
+.sheets { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; max-height: 46vh; overflow: auto; padding: 3px }
+.sheet { display: grid; gap: 6px; cursor: pointer }
+.sheet input { position: absolute; opacity: 0 }
+.sheet .thumb { display: block; border-radius: 6px; overflow: hidden; outline: 2px solid transparent; opacity: .55 }
+.sheet .thumb svg { width: 100%; height: auto }
+.sheet input:checked + .thumb { outline-color: var(--accent); opacity: 1 }
+.sheet input:focus-visible + .thumb { outline-style: dashed; outline-color: var(--text) }
+.export .primary { min-height: 44px }
+.check { display: flex; align-items: center; gap: 8px; min-height: 30px; cursor: pointer; white-space: nowrap }
+.check input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent) }
+.discord { width: 100%; min-height: 44px }
+.roles { margin: 14px 0 }
+.role { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 8px; padding: 7px 0; border-bottom: 1px solid var(--line) }
+.addrole { display: flex; gap: 8px }
+.addrole input { flex: 1 }
+@media (max-width: 760px) {
+  .history { grid-template-columns: minmax(0, 1fr) }
+  .history ol { height: 30vh }
+  .sheets { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after { transition-duration: 0s !important; animation-duration: .01s !important }
+}
