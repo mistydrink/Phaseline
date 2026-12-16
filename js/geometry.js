@@ -1,5 +1,11 @@
 export const lerp = (a, b, t) => a + (b - a) * t
 export const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1])
+export const angled = (a, p) => {
+  const step = Math.PI / 12
+  const t = Math.round(Math.atan2(p[1] - a[1], p[0] - a[0]) / step) * step
+  const d = dist(a, p)
+  return [a[0] + Math.cos(t) * d, a[1] + Math.sin(t) * d]
+}
 export const box = pts => {
   const xs = pts.map(p => p[0])
   const ys = pts.map(p => p[1])
