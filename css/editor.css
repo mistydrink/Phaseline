@@ -5,7 +5,9 @@
 .board[data-tool=select] { cursor: default }
 .board[data-tool=hand] { cursor: grab }
 .board[data-tool=text] { cursor: text }
-.board[data-tool=select] [data-id] { cursor: move }
+.board[data-tool=select] [data-id]:not(.fixed) { cursor: move }
+.board .marquee { fill: rgb(45 140 255 / .14); stroke: #2d8cff }
+.draft { pointer-events: none }
 .board text { user-select: none }
 .board .frame { fill: none; stroke: #2d8cff; pointer-events: none }
 .board .dot { fill: #fff; stroke: #2d8cff }
@@ -33,6 +35,11 @@
 .graphics { display: grid; grid-template-columns: 1fr 1fr; gap: 6px }
 .graphics button { flex-direction: column; gap: 2px; min-height: 78px; padding: 8px 4px; font-size: 13px }
 .wide { width: 100% }
+.menu { position: absolute; z-index: 12; display: grid; min-width: 210px; padding: 6px; border-radius: 10px; background: var(--panel); box-shadow: 0 8px 30px rgb(0 0 0 / .35), 0 0 0 1px var(--line) }
+.menu button { justify-content: space-between; gap: 24px; min-height: 34px; background: none; text-align: left }
+.menu button:hover:not(:disabled) { background: var(--raise) }
+.menu kbd { color: var(--soft); font: inherit; font-size: 12px }
+.menu hr { width: 100%; height: 1px; margin: 5px 0; border: 0; background: var(--line) }
 .locks { display: flex; gap: 6px }
 .locks button { flex: 1; padding: 0 8px }
 .order { display: grid; gap: 18px }
