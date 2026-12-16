@@ -1,85 +1,91 @@
 import { Doc, prefs, uid, cleanClip } from './store.js'
 import { Board } from './board.js'
+import { Live } from './live.js'
 import { icon } from './icons.js'
 import { affiliations } from './symbols.js'
-import { bounds, esc } from './render.js'
-import { still, asset } from './export.js'
-import { loadHeight } from './los.js'
-import { tools, button, colors, toolPanel, selectPanel, orderPanel, menuPanel } from './panels.js'
-import { historyDialog, exportDialog, accessDialog } from './dialogs.js'
+import { esc } from './render.js'
+import { bounds } from './render.js'
+import { box } from './geometry.js'
+import { add as addAsset, blobOf, encode, decode } from './assets.js'
+import { thumb } from './export.js'
+import { tools, button, colors, toolPanel, selectPanel, orderPanel, menuPanel, imagePanel, layerPanel, chatPanel } from './panels.js'
+import { historyDialog, exportDialog, shareDialog } from './dialogs.js'
 
 const shells = {
-  strat: `<header class="bar"></header><div class="cols">
-    <aside class="left"><div class="paint"></div><div class="tools"></div><h2 class="name"></h2><div class="ctx"></div><h2>Chat</h2><div class="chat"><ol></ol><form><input aria-label="Message" placeholder="Send a chat" maxlength="300"></form></div></aside>
+  strat: `<header class="bar"></header>
+    <aside class="left"><div class="paint"></div><div class="tools"></div><h2 class="name"></h2><div class="ctx"></div><h2>Chat</h2><div class="chat">${chatPanel()}</div></aside>
     <main class="stage"><div class="zoom"></div></main>
-    <aside class="right"><div class="users"></div><div class="tabs"></div><div class="phases"></div><div class="plan"></div></aside></div>`,
-  miro: `<main class="stage"></main><header class="bar"></header><div class="share"></div><div class="tools"></div><div class="ctx"></div><div class="phases"></div><div class="zoom"></div><aside class="plan"></aside>`
+    <aside class="right"><div class="users"></div><div class="tabs"></div><div class="phases"></div><div class="plan"></div><div class="adjust"></div><ul class="layers"></ul></aside>`,
+  miro: `<main class="stage"></main><header class="bar"></header><div class="share"></div><div class="tools"></div><div class="ctx"></div><div class="phases"></div><div class="zoom"></div><aside class="drawer"><div class="tabs"></div><div class="plan"></div><div class="chat">${chatPanel()}</div></aside>`
 }
 
 let clip = null
+const narrow = matchMedia('(max-width: 760px)')
 
-const shrink = (src, max) => new Promise((done, fail) => {
-  const img = new Image()
-  img.onerror = fail
-  img.onload = () => {
-    const s = Math.min(1, max / Math.max(img.width, img.height))
-    const c = Object.assign(document.createElement('canvas'), { width: Math.round(img.width * s), height: Math.round(img.height * s) })
-    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height)
-    const png = c.toDataURL('image/png')
-    const webp = c.toDataURL('image/webp', 0.85)
-    done({ src: png.length < webp.length ? png : webp, w: img.width, h: img.height })
-  }
-  img.src = src
-})
-
-export const editor = (root, saved) => {
-  const ui = prefs.ui
-  const strat = ui === 'strat'
+export const editor = (root, saved, image) => {
   const doc = new Doc(saved)
-  const el = document.createElement('div')
-  el.className = `editor ${ui}`
-  el.innerHTML = shells[ui] + `<div class="presenter" hidden>${button('prev', 'Previous', 'back')}<strong></strong>${button('next', 'Next', 'next')}${button('play', 'Play', 'play')}${button('present', 'Exit', 'close')}</div><div class="toast" role="status"></div><input type="file" accept="image/*" class="file" hidden>`
-  root.replaceChildren(el)
-  const $ = s => el.querySelector(s)
+  const frame = document.createElement('div')
+  root.replaceChildren(frame)
+  let mode
   let tab = 'slides'
-  let drawer = false
+  let drawer = ''
   let wanted = 'image'
+  let talk = []
+  let unread = 0
+  let showing = null
+  let following = null
   let toastTimer
+  let sheet = null
+  const $ = s => frame.querySelector(s)
+  const $$ = s => frame.querySelectorAll(s)
+  const session = { id: saved.id, doc, live: null }
+  const first = () => doc.items.find(i => i.type === 'image')
+  const here = () => ({ ph: board.phase, on: board.focus })
+  const presenting = () => frame.classList.contains('present')
 
   const board = new Board(doc, {
-    select: () => panels(),
+    select: () => {
+      session.live?.picked([...board.sel])
+      panels()
+    },
     tool: () => panels(),
     phase: () => refresh(),
     view: () => follow(),
     menu: e => menu(e),
-    inset: () => el.classList.contains('present') || strat ? [30, 30, 30, 30] : innerWidth <= 760 ? [124, 12, 124, 12] : [76, 30, 84, 84]
+    open: id => { location.hash = `#/b/${doc.board.id}/${id}` },
+    cursor: p => session.live?.cursor(p[0], p[1], here()),
+    drag: list => session.live?.drag(list, here()),
+    ping: (p, color) => session.live?.say({ t: 'ping', x: p[0], y: p[1], color, ...here() }),
+    run: t => frame.style.setProperty('--run', t),
+    presenting,
+    inset: () => presenting() ? [0, 0, 0, 0] : mode === 'strat' ? [28, 28, 28, 28] : narrow.matches ? [124, 12, 124, 12] : [76, 30 + (drawer ? 370 : 0), 84, 84]
   })
-  board.el.dataset.tool = 'select'
-  $('.stage').prepend(board.el)
 
   const toast = text => {
-    $('.toast').textContent = text
-    $('.toast').classList.add('on')
+    const t = $('.toast')
+    t.textContent = text
+    t.classList.add('on')
     clearTimeout(toastTimer)
-    toastTimer = setTimeout(() => $('.toast').classList.remove('on'), 4000)
+    toastTimer = setTimeout(() => t.classList.remove('on'), 3500)
   }
 
   const fill = (sel, html) => {
-    const box = $(sel)
-    if (!box || box.dataset.was === html) return
+    const node = $(sel)
+    if (!node || node.was === html) return false
     const live = document.activeElement
-    const inside = box.contains(live)
-    if (inside && live.tagName === 'TEXTAREA') return
-    const key = inside && ['live', 'act', 'title'].map(k => live.dataset[k] && `[data-${k}="${live.dataset[k]}"]`).find(Boolean)
-    const top = box.scrollTop
-    box.innerHTML = html
-    box.dataset.was = html
-    box.scrollTop = top
-    if (key) box.querySelector(key)?.focus({ preventScroll: true })
+    const inside = node.contains(live)
+    if (inside && live.tagName === 'TEXTAREA') return false
+    const key = inside && ['live', 'image', 'act', 'title'].map(k => live.dataset[k] && `[data-${k}="${live.dataset[k]}"]`).find(Boolean)
+    const top = node.scrollTop
+    node.innerHTML = html
+    node.was = html
+    node.scrollTop = top
+    if (key) node.querySelector(key)?.focus({ preventScroll: true })
+    return true
   }
 
   const target = () => {
-    const picked = [...board.sel].map(id => doc.item(id)).filter(Boolean)
+    const picked = [...board.sel].map(id => doc.item(id)).filter(i => i && i.type !== 'image')
     if (picked.length) return picked[0].color || affiliations[picked[0].aff]?.color
     if (board.tool === 'sym') return board.style.symColor || affiliations[board.style.aff].color
     if (board.tool === 'note') return board.style.note
@@ -87,62 +93,129 @@ export const editor = (root, saved) => {
   }
 
   const panels = () => {
-    fill('.tools', tools.map(([id, name, key]) => button(`tool:${id}`, name, id, { key, on: board.tool === id })).join(''))
+    if (!mode) return
+    const strat = mode === 'strat'
+    const list = tools.filter(([id]) => id !== 'crop' && (!strat || id !== 'image') && (!doc.locked || ['select', 'hand', 'ping'].includes(id)))
+    if (fill('.tools', `<i class="mark"></i>${list.map(([id, name, key]) => button(`tool:${id}`, name, id, { key, on: board.tool === id })).join('')}`)) slide()
     const picked = board.sel.size > 0
-    const html = picked ? selectPanel(board, board.field) : toolPanel(board, board.field)
+    const html = picked ? selectPanel(board) : doc.locked ? '' : toolPanel(board)
+    const was = $('.ctx').className
     fill('.ctx', html)
     $('.ctx').classList.toggle('picked', picked)
-    $('.ctx').classList.toggle('empty', !html)
+    $('.ctx').classList.toggle('empty', !html.trim())
+    if (was.includes('empty') && html.trim()) {
+      $('.ctx').classList.remove('arrive')
+      void $('.ctx').offsetWidth
+      $('.ctx').classList.add('arrive')
+    }
     if (strat) {
-      fill('.paint', colors(target()))
+      fill('.paint', doc.locked ? '' : colors(target()))
       $('.name').textContent = picked ? 'Selection' : tools.find(t => t[0] === board.tool)[1]
+      if (tab === 'layers') fill('.layers', layerPanel(board))
     }
     follow()
   }
 
+  let markAt = null
+  const slide = () => {
+    const mark = $('.tools .mark')
+    const on = $('.tools .on')
+    if (!mark) return
+    if (!on) {
+      mark.style.opacity = 0
+      markAt = null
+      return
+    }
+    const to = `translate(${on.offsetLeft}px,${on.offsetTop}px)`
+    Object.assign(mark.style, { width: `${on.offsetWidth}px`, height: `${on.offsetHeight}px`, transform: to })
+    if (markAt && markAt !== to) mark.animate([{ transform: markAt }, { transform: to }], { duration: 180, easing: 'cubic-bezier(.2,.8,.2,1)' })
+    markAt = to
+  }
+
+  const crowd = () => {
+    const live = session.live
+    if (!live) return ''
+    const list = live.people.length ? live.people : []
+    return `<div class="faces ${live.state}">${list.slice(0, 5).map(p => `<span style="--c:${p.color}" title="${esc(p.name)}">${esc(p.name[0] || '?')}</span>`).join('')}${list.length > 5 ? `<span class="more">+${list.length - 5}</span>` : ''}</div>`
+  }
+
   const bar = () => {
     const b = doc.board
-    const title = `<input class="title" data-title="1" aria-label="Board name" value="${esc(b.title)}" maxlength="80" size="${Math.max(8, Math.min(28, b.title.length))}">`
-    const steps = button('undo', 'Undo', 'undo', { key: 'Ctrl+Z', off: !doc.past.length }) + button('redo', 'Redo', 'redo', { key: 'Ctrl+Y', off: !doc.future.length })
+    const strat = mode === 'strat'
+    const off = doc.locked ? 'readonly' : ''
+    const name = `<input class="title" data-title="1" aria-label="Board name" value="${esc(b.title)}" maxlength="80" size="${Math.max(8, Math.min(26, b.title.length))}" ${off}>`
+    const steps = doc.locked ? '' : button('undo', 'Undo', 'undo', { key: 'Ctrl+Z', off: !doc.past.length }) + button('redo', 'Redo', 'redo', { key: 'Ctrl+Y', off: !doc.future.length }) + '<i></i>'
     const star = button('star', 'Star', 'star', { on: b.star, cls: 'star' })
     const work = button('history', 'History', 'history', { text: strat }) + button('export', 'Export', 'download', { text: strat })
-    if (strat) fill('.bar', `<a href="#/boards" class="link">${icon('back')}<span>Home</span></a>${work}${button('present', 'Present', 'play', { text: true })}<i></i>${steps}<i></i>${star}${title}<b></b>${button('access', 'Access', 'lock', { text: true })}${button('layout', 'Miro layout', 'layout', { text: true })}`)
-    else {
-      fill('.bar', `<a href="#/boards" class="link" aria-label="Boards">${icon('back')}</a>${title}${star}<i></i>${steps}`)
-      fill('.share', `${work}${button('order', 'Order', 'order', { text: true, on: drawer })}${button('layout', 'StratSketch layout', 'layout')}${button('access', 'Access', 'lock', { text: true })}${button('present', 'Present', 'present', { text: true, cls: 'primary' })}`)
+    const go = button('share', 'Share', 'share', { text: true, cls: strat ? 'primary' : '' })
+    if (strat) {
+      const images = doc.items.filter(i => i.type === 'image')
+      fill('.bar', `<a href="#/boards" class="link">${icon('back')}<span>Home</span></a>${button('whole', 'Whiteboard', 'board', { text: true })}${work}${button('present', 'Present', 'play', { text: true })}<i></i>${steps}${star}${name}${images.length ? `<select class="which" data-which aria-label="Image">${images.map((i, n) => `<option value="${i.id}" ${i.id === board.focus ? 'selected' : ''}>${esc(i.label || `Image ${n + 1}`)}</option>`).join('')}</select>` : ''}${doc.locked ? '' : button('tool:image', 'Add image', 'plus')}<b></b>${crowd()}${go}`)
+    } else {
+      fill('.bar', `<a href="#/boards" class="link" aria-label="Boards">${icon('back')}</a>${name}${star}${steps ? `<i></i>${steps.slice(0, -7)}` : ''}`)
+      fill('.share', `${crowd()}${work}${button('drawer:order', 'Order', 'order', { on: drawer === 'order' })}${button('drawer:chat', 'Chat', 'chat', { on: drawer === 'chat', cls: unread ? 'unread' : '' })}${go}${button('present', 'Present', 'present', { text: true, cls: 'primary' })}`)
     }
   }
 
   const refresh = () => {
+    if (!mode) return
     const b = doc.board
     const at = board.phase
+    const strat = mode === 'strat'
     bar()
     const on = !!board.playing
     const play = button('play', on ? 'Pause' : 'Play', on ? 'pause' : 'play', { text: !strat, off: b.phases.length < 2 })
-    const add = button('addphase', 'Add', 'plus', { text: strat })
+    const add = doc.locked ? '' : button('addphase', 'Add', 'plus')
+    frame.classList.toggle('playing', on)
     if (strat) {
-      fill('.users', `<h2>Users (1)</h2><ul><li>You</li></ul>`)
-      fill('.tabs', `<button type="button" data-act="tab:slides" class="${tab === 'slides' ? 'on' : ''}" aria-pressed="${tab === 'slides'}">Slides</button><button type="button" data-act="tab:order" class="${tab === 'order' ? 'on' : ''}" aria-pressed="${tab === 'order'}">Order</button><b></b>${tab === 'slides' ? play + add : ''}`)
-      $('.phases').hidden = tab !== 'slides'
-      $('.plan').hidden = tab !== 'order'
-      if (tab === 'slides' && !board.tween) fill('.phases', b.phases.map((p, n) => `<div class="slide${n === at ? ' on' : ''}"><button type="button" class="thumb" data-act="go:${n}" aria-label="${esc(p.name)}" aria-pressed="${n === at}">${still(b, n, { asset: asset(b) })}</button><div><input data-title="p${n}" aria-label="Slide name" value="${esc(p.name)}" maxlength="40">${b.phases.length > 1 ? button(`drop:${n}`, 'Delete slide', 'close') : ''}</div></div>`).join(''))
+      const people = session.live?.people || []
+      fill('.users', `<h2>Users (${Math.max(1, people.length)})</h2><ul>${people.length ? people.map(p => `<li style="--c:${p.color}">${esc(p.name)}</li>`).join('') : '<li>You</li>'}</ul>`)
+      fill('.tabs', `${['slides', 'order', 'image', 'layers'].map(t => `<button type="button" data-act="tab:${t}" class="${tab === t ? 'on' : ''}" aria-pressed="${tab === t}">${t[0].toUpperCase() + t.slice(1)}</button>`).join('')}`)
+      for (const [name, sel] of [['slides', '.phases'], ['order', '.plan'], ['image', '.adjust'], ['layers', '.layers']]) $(sel).hidden = tab !== name
+      if (tab === 'slides') {
+        const fresh = fill('.phases', `<div class="row">${button('play', 'Play', 'play', { off: b.phases.length < 2 })}${add}</div>${b.phases.map((p, n) => `<div class="slide"><button type="button" class="thumb" data-act="go:${n}" aria-label="${esc(p.name)}"><canvas width="320" height="200"></canvas></button><div><input data-title="p${n}" aria-label="Slide name" value="${esc(p.name)}" maxlength="40" ${doc.locked ? 'readonly' : ''}>${b.phases.length > 1 && !doc.locked ? button(`drop:${n}`, 'Delete slide', 'close') : ''}</div></div>`).join('')}`)
+        if (fresh) shots(true)
+        $$('.slide').forEach((s, n) => {
+          s.classList.toggle('on', n === at)
+          s.firstChild.setAttribute('aria-pressed', n === at)
+        })
+        $('.phases [data-act=play]').innerHTML = icon(on ? 'pause' : 'play')
+      }
+      if (tab === 'image') fill('.adjust', board.focus ? imagePanel(doc.item(board.focus), doc.locked) : '')
     } else {
-      fill('.phases', play + `<i></i>` + b.phases.map((p, n) => `<button type="button" data-act="jump:${n}" class="${n === at ? 'on' : ''}" aria-pressed="${n === at}">${esc(p.name)}</button>`).join('') + add)
-      $('.plan').hidden = !drawer
-      el.classList.toggle('drawer', drawer)
+      fill('.phases', `${play}<i></i>${b.phases.map((p, n) => `<button type="button" data-act="jump:${n}" class="${n === at ? 'on' : ''}" aria-pressed="${n === at}">${esc(p.name)}</button>`).join('')}${add}`)
+      frame.classList.toggle('opened', !!drawer)
+      fill('.tabs', ['order', 'chat'].map(t => `<button type="button" data-act="drawer:${t}" class="${drawer === t ? 'on' : ''}" aria-pressed="${drawer === t}">${t[0].toUpperCase() + t.slice(1)}</button>`).join(''))
+      $('.plan').hidden = drawer === 'chat'
+      $('.chat').hidden = drawer !== 'chat'
     }
-    if (strat ? tab === 'order' : drawer) fill('.plan', orderPanel(b, at))
-    for (const t of el.querySelectorAll('.task')) t.classList.toggle('on', Number(t.dataset.phase) === at)
+    if (strat ? tab === 'order' : drawer === 'order') fill('.plan', orderPanel(board, at, doc.locked))
+    for (const t of $$('.task')) t.classList.toggle('on', Number(t.dataset.phase) === at)
     $('.presenter strong').textContent = b.phases[at].name
     $('.presenter [data-act=play]').innerHTML = icon(on ? 'pause' : 'play')
     panels()
-    if (doc.full) toast('Storage is full. Delete a board or an image')
+    beam()
+  }
+
+  let shotTimer
+  const shots = all => {
+    clearTimeout(shotTimer)
+    shotTimer = setTimeout(() => {
+      if (mode !== 'strat' || tab !== 'slides') return
+      if (board.act || board.tween) return shots(all)
+      const now = { ...doc.board, items: doc.items }
+      $$('.slide canvas').forEach((c, n) => (all || n >= board.phase) && thumb(c, now, n, { focus: board.focus }))
+    }, all ? 60 : 700)
   }
 
   const follow = () => {
-    fill('.zoom', `${button('fit', 'Fit', 'fit')}${button('out', 'Zoom out', 'minus')}<button type="button" data-act="actual" class="pct">${Math.round(board.view.z * 100)}%</button>${button('in', 'Zoom in', 'plus')}`)
+    if (!mode) return
+    const pct = `${Math.round(board.view.z * 100)}%`
+    if (!$('.zoom .pct')) fill('.zoom', `${button('fit', 'Fit', 'fit')}${button('out', 'Zoom out', 'minus')}<button type="button" data-act="actual" class="pct"></button>${button('in', 'Zoom in', 'plus')}`)
+    if ($('.zoom .pct').textContent !== pct) $('.zoom .pct').textContent = pct
+    beam()
     const ctx = $('.ctx')
-    if (strat || !board.sel.size || matchMedia('(max-width: 760px)').matches) {
+    if (mode === 'strat' || !board.sel.size || narrow.matches) {
       ctx.style.left = ctx.style.top = ''
       return
     }
@@ -154,100 +227,251 @@ export const editor = (root, saved) => {
     const t = Math.min(...all.map(b => b.y)) * z + y
     const d = Math.max(...all.map(b => b.y + b.h)) * z + y
     const [w, h] = [ctx.offsetWidth, ctx.offsetHeight]
-    const [W, H] = [el.clientWidth - (drawer ? 380 : 0), el.clientHeight]
+    const [W, H] = [frame.clientWidth - (drawer ? 370 : 0), frame.clientHeight]
     const above = t - h - 54
     const top = above > 70 ? above : d + 24 + h < H - 80 ? d + 24 : 76
     ctx.style.left = `${Math.max(84, Math.min(W - w - 16, (l + r) / 2 - w / 2))}px`
     ctx.style.top = `${top}px`
   }
 
-  const shut = () => $('.menu')?.remove()
+  const beam = () => { if (presenting()) session.live?.show({ live: true, play: !!board.playing, view: board.camera(), ...here() }) }
+
+  const dress = next => {
+    const same = mode === next
+    mode = next
+    if (!same) {
+      frame.className = `editor ${next}`
+      frame.innerHTML = `${shells[next]}<div class="invite" hidden></div><div class="presenter" hidden>${button('prev', 'Previous', 'back')}<strong></strong>${button('next', 'Next', 'next')}${button('play', 'Play', 'play')}${button('present', 'Exit', 'close')}</div><div class="toast" role="status"></div><input type="file" accept="image/*" class="file" hidden>`
+      $('.stage').prepend(board.el)
+      markAt = null
+      recount()
+    }
+  }
+
+  const empty = () => {
+    const none = mode === 'strat' && !board.focus
+    let box = $('.landing')
+    if (none && !box) {
+      box = document.createElement('div')
+      box.className = 'landing'
+      box.innerHTML = doc.locked ? '' : button('tool:image', 'Add image', 'image', { text: true, cls: 'primary' })
+      $('.stage').append(box)
+    } else if (!none) box?.remove()
+  }
+
+  session.look = (id, time = 420) => {
+    const wants = id && doc.item(id)?.type === 'image' ? id : null
+    if (following && !session.led) following = null
+    session.led = false
+    dress(id ? 'strat' : 'miro')
+    if (presenting()) present(false)
+    const fresh = !session.seen
+    session.seen = true
+    board.look(wants, fresh ? 0 : time)
+    empty()
+    refresh()
+    if (wants) shots(true)
+  }
+
+  const shut = () => {
+    const m = $('.menu')
+    if (!m || m.classList.contains('out')) return
+    m.classList.add('out')
+    setTimeout(() => m.remove(), 90)
+  }
   const menu = e => {
-    shut()
+    $('.menu')?.remove()
     const m = document.createElement('div')
     m.className = 'menu'
     m.setAttribute('role', 'menu')
     m.innerHTML = menuPanel(board, clip)
-    el.append(m)
-    const r = el.getBoundingClientRect()
-    m.style.left = `${Math.max(8, Math.min(e.clientX - r.left, r.width - m.offsetWidth - 8))}px`
-    m.style.top = `${Math.max(8, Math.min(e.clientY - r.top, r.height - m.offsetHeight - 8))}px`
-    m.querySelector('button:not(:disabled)')?.focus()
+    frame.append(m)
+    const r = frame.getBoundingClientRect()
+    const left = Math.max(8, Math.min(e.clientX - r.left, r.width - m.offsetWidth - 8))
+    const top = Math.max(8, Math.min(e.clientY - r.top, r.height - m.offsetHeight - 8))
+    Object.assign(m.style, { left: `${left}px`, top: `${top}px`, transformOrigin: `${e.clientX - r.left - left}px ${e.clientY - r.top - top}px` })
+    m.querySelector('button:not(:disabled)')?.focus({ focusVisible: false })
   }
 
-  const pack = () => {
-    const items = board.lift()
-    const assets = {}
-    for (const i of items) if (i.src?.startsWith('asset:')) assets[i.src.slice(6)] = doc.board.assets[i.src.slice(6)]
-    clip = { items, assets }
+  const lift = () => {
+    clip = { items: board.lift(), board: doc.board.id }
     return 'phaseline:' + JSON.stringify(clip)
   }
-  const unpack = data => {
-    const items = cleanClip(data?.items).filter(i => !i.src?.startsWith('asset:') || doc.board.assets?.[i.src.slice(6)] || /^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(data.assets?.[i.src.slice(6)]))
+  const land = async data => {
+    if (doc.locked) return
+    const items = cleanClip(data?.items)
     for (const i of items) {
-      const id = i.src?.startsWith('asset:') && i.src.slice(6)
-      if (id && !doc.board.assets?.[id]) doc.board.assets = { ...doc.board.assets, [id]: data.assets[id] }
+      const key = i.src?.startsWith('asset:') && i.src.slice(6)
+      if (key && !await blobOf(i.src, 0, doc.board.files).catch(() => null)) return toast('That image is not on this device')
     }
     board.paste(items)
   }
 
-  const put = async (file, at) => {
-    const url = URL.createObjectURL(file)
-    try {
-      const { src, w, h } = await shrink(url, 1800)
-      const id = uid()
-      doc.board.assets = { ...doc.board.assets, [id]: src }
-      const s = Math.min(1600 / w, 1.5)
-      const c = at || board.camera()
-      const first = !doc.board.items.length
-      const item = { id: uid(), type: 'image', src: `asset:${id}`, k: { [first ? 0 : board.phase]: [[c[0] - w * s / 2, c[1] - h * s / 2], [c[0] + w * s / 2, c[1] + h * s / 2]] } }
-      const under = doc.board.items.findLastIndex(i => i.type === 'image') + 1
-      doc.board.items.splice(under, 0, item)
-      doc.commit('Added an image')
-      board.setTool('select')
-      board.select([item.id])
-      if (first) board.fit()
-    } catch {
-      toast('That image could not be read')
+  const put = async (files, at) => {
+    if (doc.locked) return
+    const list = [...files].filter(f => f.type.startsWith('image/'))
+    if (!list.length) return
+    const none = !first()
+    const c = at || board.camera()
+    const made = []
+    const wide = Math.ceil(Math.sqrt(list.length))
+    let start
+    let spot
+    let low = -Infinity
+    for (const file of list) {
+      try {
+        const { src, w, h } = await addAsset(file)
+        const s = 1600 / w
+        if (!made.length) {
+          const all = doc.items.filter(i => i.type === 'image').map(i => box(i.k[0]))
+          start = all.length && (mode === 'strat' || !at) ? [Math.max(...all.map(b => b.x + b.w)) + 120, Math.min(...all.map(b => b.y))] : all.length || at ? [c[0] - 800, c[1] - h * s / 2] : [0, 0]
+          spot = start
+        } else if (made.length % wide) spot = [spot[0] + 1720, spot[1]]
+        else spot = [start[0], low + 120]
+        low = Math.max(low, spot[1] + h * s)
+        const item = { type: 'image', src, label: file.name?.replace(/\.[^.]+$/, '').slice(0, 40) || 'Image', light: 1, contrast: 1, tone: 1, grid: 0, k: { 0: [spot, [spot[0] + w * s, spot[1] + h * s]] } }
+        doc.put(item)
+        made.push(item.id)
+        } catch {
+        toast('That image could not be read')
+      }
     }
-    URL.revokeObjectURL(url)
-  }
-
-  const terrain = async src => {
-    try {
-      board.field = await loadHeight(src)
-      return true
-    } catch {
-      return false
+    if (!made.length) return
+    doc.commit(made.length > 1 ? `Added ${made.length} images` : 'Added an image')
+    if (mode === 'strat') location.hash = `#/b/${doc.board.id}/${made[0]}`
+    else {
+      board.setTool('select')
+      board.select(made)
+      if (none || !at) board.fit(350)
     }
   }
 
   const choose = kind => {
     wanted = kind
-    $('.file').value = ''
-    $('.file').click()
+    const f = $('.file')
+    f.value = ''
+    f.multiple = kind === 'image'
+    f.click()
   }
 
   const present = async on => {
-    el.classList.toggle('present', on)
+    if (on === presenting()) return
+    if (on && following) unfollow()
+    frame.classList.toggle('present', on)
     $('.presenter').hidden = !on
     board.select([])
     board.setTool('select')
-    if (on) await el.requestFullscreen?.().catch(() => {})
-    else if (document.fullscreenElement) await document.exitFullscreen().catch(() => {})
+    if (on) await frame.requestFullscreen?.().catch(() => {})
+    else {
+      session.live?.say({ t: 'show', live: false, view: null, ...here() })
+      if (document.fullscreenElement) await document.exitFullscreen().catch(() => {})
+    }
     requestAnimationFrame(() => {
       const v = doc.board.phases[board.phase].view
-      if (on && v) {
-        board.view = board.aim(v)
-        board.paint()
-      } else board.fit()
+      board.fly(on && v && !board.focus ? board.aim(v) : board.framing(), 300)
+      if (on) refresh()
     })
+  }
+
+  const invite = () => {
+    const pill = $('.invite')
+    pill.hidden = !showing
+    if (showing) pill.innerHTML = following ? `<span>${esc(showing.name)}</span><button type="button" data-act="unfollow">Leave</button>` : `<span>${esc(showing.name)} is presenting</span><button type="button" class="primary" data-act="follow">Join</button>`
+  }
+  const unfollow = () => {
+    following = null
+    invite()
+  }
+  const track = m => {
+    if (board.focus !== m.on) {
+      session.led = true
+      history.replaceState(null, '', `#/b/${doc.board.id}${m.on ? `/${m.on}` : ''}`)
+      session.look(m.on, 300)
+    }
+    if (board.phase !== m.ph) board.go(m.ph, { glide: m.play })
+    if (m.view) board.fly(board.aim(m.view), 90)
+  }
+
+  const recount = () => {
+    const ol = $('.chat ol')
+    if (!ol) return
+    ol.innerHTML = talk.slice(-100).map(m => `<li><b style="--c:${m.color}">${esc(m.name)}</b> ${esc(m.text)}</li>`).join('')
+    ol.scrollTop = ol.scrollHeight
+  }
+  const said = m => {
+    talk.push({ name: m.name, text: m.text, color: /^#[0-9a-f]{6}$/i.test(m.color) ? m.color : '#fff' })
+    if (talk.length > 100) talk.shift()
+    recount()
+    if (mode === 'miro' && drawer !== 'chat' && !unread++) bar()
+  }
+
+  const connect = () => {
+    session.live?.close()
+    session.live = null
+    doc.locked = false
+    if (!doc.board.live) {
+      board.setPeers([])
+      return refresh()
+    }
+    if (!doc.board.live.key) doc.locked = true
+    let fresh = !doc.items.length
+    session.live = new Live(doc, doc.board.live, prefs.name || 'Guest', {
+      status: () => bar(),
+      people: list => {
+        board.setPeers(list, session.live?.me?.id)
+        if (showing && !list.some(p => p.id === showing.id)) {
+          showing = following = null
+          invite()
+        }
+        refresh()
+        sheet?.update?.()
+      },
+      begin: m => {
+        talk = m.chat.map(c => ({ ...c, color: /^#[0-9a-f]{6}$/i.test(c.color) ? c.color : '#fff' }))
+        recount()
+        if (fresh && doc.items.length) {
+          fresh = false
+          const map = first()
+          if (prefs.ui === 'strat' && map && !board.focus) location.replace(`#/b/${doc.board.id}/${map.id}`)
+          else board.fit()
+        }
+        board.render()
+        refresh()
+      },
+      cursor: m => board.peer(m),
+      picked: m => {
+        const p = board.peers.get(m.id)
+        if (p) p.ids = m.ids
+        board.outline()
+      },
+      drag: m => m.ph === board.phase && board.haunt(m.list),
+      ping: m => m.ph === board.phase && (!board.focus || m.on === board.focus) && board.ping([m.x, m.y], m.color),
+      chat: said,
+      show: m => {
+        showing = m.live ? m : null
+        if (!m.live && following === m.id) following = null
+        invite()
+        if (following === m.id) track(m)
+      },
+      end: () => {
+        doc.board.live = undefined
+        doc.locked = false
+        session.live = null
+        doc.flush()
+        board.setPeers([])
+        toast('Sharing has stopped')
+        refresh()
+      },
+      full: () => toast('This board is full'),
+      failed: () => toast('An image could not be shared')
+    })
+    refresh()
   }
 
   const recolor = c => {
     if (board.sel.size) {
-      for (const id of board.sel) if (doc.item(id).type !== 'image') doc.item(id).color = c
-      board.render()
+      for (const id of board.sel) if (doc.item(id).type !== 'image') doc.set(doc.item(id), { color: c })
+      board.render(board.sel)
       return true
     }
     if (board.tool === 'sym') board.style.symColor = c
@@ -260,32 +484,36 @@ export const editor = (root, saved) => {
     if (key === 'span') return board.span(value)
     if (['color', 'symcolor', 'notecolor'].includes(key)) return recolor(value)
     if (board.sel.size) {
-      for (const id of board.sel) doc.item(id)[key] = value
-      board.render()
+      for (const id of board.sel) doc.set(doc.item(id), { [key]: value })
+      board.render(board.sel)
     } else board.style[key] = value
   }
 
   const toggle = key => {
     const picked = [...board.sel].map(id => doc.item(id))
     const on = !picked.every(i => i[key])
-    for (const i of picked) i[key] = on
+    for (const i of picked) doc.set(i, { [key]: on || undefined })
     doc.commit(`${on ? 'Locked' : 'Unlocked'} ${key === 'lockSize' ? 'size' : 'position'}`)
   }
+
+  const phases = list => doc.setMeta('phases', list)
 
   const act = (name, value) => {
     const n = Number(value)
     if (name !== 'play') board.settle()
     const b = doc.board
+    const item = value && doc.item(value)
+    const focus = board.focus && doc.item(board.focus)
     const does = {
       finish: () => board.close(),
       unpoint: () => board.unpoint(),
-      clip: () => pack(),
+      clip: () => lift(),
       cut: () => {
-        pack()
+        lift()
         doc.remove([...board.sel])
       },
-      paste: () => unpack(clip),
-      all: () => board.select(doc.board.items.filter(i => !i.lockPos && board.pts(i)).map(i => i.id)),
+      paste: () => land(clip),
+      all: () => board.select(doc.items.filter(i => !i.lockPos && !i.hide && i.id !== board.focus && board.shown(i) && board.pts(i)).map(i => i.id)),
       group: () => board.group(true),
       ungroup: () => board.group(false),
       tool: () => value === 'image' ? choose('image') : board.setTool(value),
@@ -299,49 +527,66 @@ export const editor = (root, saved) => {
       redo: () => doc.redo(),
       star: () => {
         b.star = !b.star
-        doc.commit(b.star ? 'Starred' : 'Unstarred')
+        doc.save()
+        bar()
       },
-      history: () => historyDialog(doc, board.phase),
-      export: () => exportDialog(b, board.phase, { sight: board.ctx().sight }),
-      access: accessDialog,
-      layout: () => {
-        prefs.ui = strat ? 'miro' : 'strat'
-        dispatchEvent(new HashChangeEvent('hashchange'))
+      history: () => historyDialog(doc, board.phase, board.focus),
+      export: () => exportDialog(doc, board.phase, board.focus, board.ctx({}).sight),
+      share: () => {
+        sheet = shareDialog(session, connect)
+        sheet.addEventListener('close', () => { sheet = null })
       },
-      present: () => present(!el.classList.contains('present')),
-      order: () => {
-        drawer = !drawer
+      whole: () => { location.hash = `#/b/${b.id}` },
+      open: () => { location.hash = `#/b/${b.id}/${[...board.sel][0]}` },
+      present: () => present(!presenting()),
+      follow: () => {
+        following = showing.id
+        invite()
+        track(showing)
+      },
+      unfollow,
+      drawer: () => {
+        drawer = drawer === value ? '' : value
+        if (drawer === 'chat') unread = 0
         refresh()
       },
       tab: () => {
         tab = value
         refresh()
+        if (tab === 'slides') shots(true)
       },
       go: () => board.go(n),
-      jump: () => board.go(n, true),
-      prev: () => board.go(board.phase - 1, true),
-      next: () => board.go(board.phase + 1, true),
+      jump: () => board.go(n, { jump: !board.focus }),
+      prev: () => board.go(board.phase - 1, { jump: !board.focus }),
+      next: () => board.go(board.phase + 1, { jump: !board.focus, glide: presenting() }),
       play: () => board.play(),
       setview: () => {
-        b.phases[n].view = board.camera()
+        phases(b.phases.map((p, i) => i === n ? { ...p, view: board.camera() } : p))
         doc.commit(`Set view for ${b.phases[n].name}`)
         toast(`View saved for ${b.phases[n].name}`)
       },
       addphase: () => {
-        b.phases.push({ id: uid(), name: `Phase ${b.phases.length + 1}`, task: '', view: null })
+        phases([...b.phases, { id: uid(), name: `Phase ${b.phases.length + 1}`, task: '', view: null }])
         doc.commit('Added a phase')
         board.go(b.phases.length - 1)
       },
       drop: () => {
-        b.phases.splice(n, 1)
-        b.items = b.items.filter(i => i.only !== n).map(i => {
+        for (const i of doc.items) {
+          if (i.type === 'image') continue
+          if (i.only === n) {
+            doc.touch(i.id)
+            doc.map.delete(i.id)
+            continue
+          }
           const k = {}
-          for (const key of Object.keys(i.k).map(Number).sort((x, y) => x - y)) k[key > n || (key === n && n === b.phases.length) ? Math.max(0, key - 1) : key] ??= i.k[key]
-          return { ...i, k, only: i.only > n ? i.only - 1 : i.only }
-        })
+          for (const key of Object.keys(i.k).map(Number).sort((x, y) => x - y)) k[key > n || (key === n && n === b.phases.length - 1) ? Math.max(0, key - 1) : key] ??= i.k[key]
+          doc.set(i, { k, only: i.only > n ? i.only - 1 : i.only })
+        }
+        doc.list = null
+        phases(b.phases.filter((_, i) => i !== n))
         doc.commit('Deleted a phase')
       },
-      fit: () => board.fit(),
+      fit: () => board.fit(220),
       in: () => board.zoom(1.25),
       out: () => board.zoom(0.8),
       actual: () => board.zoom(1 / board.view.z),
@@ -351,74 +596,107 @@ export const editor = (root, saved) => {
       front: () => board.order(true),
       behind: () => board.order(false),
       delete: () => doc.remove([...board.sel]),
-      height: () => choose('height')
+      height: () => choose('height'),
+      swap: () => choose('swap'),
+      uncrop: () => board.crop(null),
+      plain: () => {
+        doc.set(focus, { light: 1, contrast: 1, tone: 1, grid: 0 })
+        doc.commit('Reset the image look')
+      },
+      layer: () => {
+        if (board.tool !== 'select') board.setTool('select')
+        if (!item.hide) board.select([value])
+      },
+      hide: () => {
+        doc.set(item, { hide: !item.hide || undefined })
+        doc.commit(item.hide ? 'Hid an object' : 'Showed an object')
+        board.render()
+      },
+      pin: () => {
+        doc.set(item, { lockPos: !item.lockPos || undefined })
+        doc.commit(item.lockPos ? 'Locked position' : 'Unlocked position')
+      }
     }
     does[name]?.()
     panels()
   }
 
-  el.addEventListener('click', e => {
+  frame.addEventListener('click', e => {
     const b = e.target.closest('[data-act]')
     if (!b) return
     const [name, ...rest] = b.dataset.act.split(':')
     shut()
     act(name, rest.join(':'))
   })
-  el.addEventListener('pointerdown', e => { if (!e.target.closest('.menu')) shut() }, true)
-  el.addEventListener('input', e => {
-    const key = e.target.dataset.live
-    if (!key || e.target.tagName === 'SELECT' || e.target.type === 'checkbox') return
-    const v = e.target.type === 'range' ? Number(e.target.value) : e.target.value
-    tune(key, v)
-    const out = e.target.parentElement.querySelector('output')
-    if (out) out.textContent = key === 'fill' ? `${Math.round(v * 100)}%` : v
-  })
-  el.addEventListener('change', async e => {
+  frame.addEventListener('pointerdown', e => { if (!e.target.closest('.menu')) shut() }, true)
+  frame.addEventListener('input', e => {
     const t = e.target
-    if (t.dataset.live) {
-      if (t.tagName === 'SELECT') tune(t.dataset.live, t.value)
-      if (t.type === 'checkbox') tune(t.dataset.live, t.checked)
-      doc.commit(t.type === 'color' ? 'Changed color' : t.dataset.live === 'label' ? 'Renamed an object' : 'Changed style')
+    const key = t.dataset.live || t.dataset.image
+    if (!key || t.tagName === 'SELECT' || t.type === 'checkbox') return
+    const v = t.type === 'range' ? Number(t.value) : t.value
+    if (t.dataset.image) {
+      doc.set(doc.item(board.focus), { [key]: v })
+      board.render(new Set([board.focus]))
+    } else tune(key, v)
+    const out = t.parentElement.querySelector('output')
+    if (out) out.textContent = ['fill', 'light', 'contrast', 'tone'].includes(key) ? `${Math.round(v * 100)}%` : key === 'grid' ? v || 'Off' : v >= 100 ? Math.round(v) : Math.round(v * 10) / 10
+  })
+  frame.addEventListener('change', async e => {
+    const t = e.target
+    const d = t.dataset
+    if (d.which !== undefined) location.hash = `#/b/${doc.board.id}/${t.value}`
+    else if (d.live) {
+      if (t.tagName === 'SELECT') tune(d.live, t.value)
+      if (t.type === 'checkbox') tune(d.live, t.checked)
+      doc.commit(t.type === 'color' ? 'Changed color' : d.live === 'label' ? 'Renamed an object' : 'Changed style')
       panels()
-    } else if (t.dataset.order) {
-      doc.board.order[t.dataset.order] = t.value
+    } else if (d.image) doc.commit(d.image === 'label' ? 'Renamed an image' : 'Adjusted the image')
+    else if (d.order) {
+      doc.setMeta(`order.${d.order}`, t.value.slice(0, 12000))
       doc.commit('Edited the order')
-    } else if (t.dataset.task) {
-      doc.board.phases[t.dataset.task].task = t.value
+    } else if (d.task) {
+      phases(doc.board.phases.map((p, i) => i === Number(d.task) ? { ...p, task: t.value.slice(0, 8000) } : p))
       doc.commit('Edited the order')
-    } else if (t.dataset.title === '1') {
-      doc.board.title = t.value.trim() || 'Untitled'
+    } else if (d.title === '1') {
+      doc.setMeta('title', t.value.trim() || 'Untitled')
       doc.commit('Renamed the board')
-    } else if (t.dataset.title) {
-      doc.board.phases[Number(t.dataset.title.slice(1))].name = t.value.trim() || 'Phase'
+    } else if (d.title) {
+      phases(doc.board.phases.map((p, i) => i === Number(d.title.slice(1)) ? { ...p, name: t.value.trim() || 'Phase' } : p))
       doc.commit('Renamed a phase')
-    } else if (t.classList.contains('file') && t.files[0]) {
-      if (wanted === 'image') return put(t.files[0])
-      const url = URL.createObjectURL(t.files[0])
-      if (await terrain(url)) {
-        doc.board.height = board.field.src
-        doc.commit('Added a heightmap')
-        board.render()
-        panels()
-      } else toast('That heightmap could not be read')
-      URL.revokeObjectURL(url)
+    } else if (t.classList.contains('file') && t.files.length) {
+      if (wanted === 'image') return put(t.files)
+      const on = doc.item(board.focus || doc.item([...board.sel][0])?.on)
+      if (!on) return
+      try {
+        const got = await addAsset(t.files[0], wanted === 'height' ? { most: 640, exact: true } : {})
+        if (wanted === 'height') {
+          doc.set(on, { height: got.src.slice(6) })
+          doc.commit('Added a heightmap')
+        } else {
+          const b = box(on.k[0])
+          doc.set(on, { src: got.src, crop: undefined, k: { 0: [[b.x, b.y], [b.x + b.w, b.y + b.w * got.h / got.w]] } })
+          doc.commit('Replaced the image')
+          board.reload(on.id)
+          board.fit(200)
+        }
+      } catch {
+        toast('That image could not be read')
+      }
     }
   })
-  $('.chat form')?.addEventListener('submit', e => {
+  frame.addEventListener('submit', e => {
     e.preventDefault()
-    const input = e.target.firstElementChild
-    if (!input.value.trim()) return
-    const li = document.createElement('li')
-    li.textContent = input.value
-    $('.chat ol').append(li)
-    li.scrollIntoView({ block: 'nearest' })
+    const input = e.target.querySelector('input')
+    const text = input.value.trim()
+    if (!text) return
+    if (session.live) session.live.chat(text)
+    else said({ name: prefs.name || 'You', text, color: '#ffd23f' })
     input.value = ''
   })
-  el.addEventListener('dragover', e => e.preventDefault())
-  el.addEventListener('drop', e => {
+  frame.addEventListener('dragover', e => e.preventDefault())
+  frame.addEventListener('drop', e => {
     e.preventDefault()
-    const f = [...e.dataTransfer.files].find(x => x.type.startsWith('image/'))
-    if (f) put(f, board.at(e))
+    put(e.dataTransfer.files, board.at(e))
   })
 
   const typing = t => t.closest?.('input:not([type=range]):not([type=checkbox]), textarea, select, dialog')
@@ -440,85 +718,96 @@ export const editor = (root, saved) => {
       if (k === 'arrowdown') return run(() => all[(at + 1) % all.length].focus())
       if (k === 'arrowup') return run(() => all.at(at - 1).focus())
     }
-    if (board.corners && ((mod && k === 'z') || k === 'backspace')) return run(() => board.unpoint())
-    if (mod && k === 'g' && board.sel.size) return run(() => board.group(!e.shiftKey))
-    if (mod && k === 'z') return run(() => e.shiftKey ? doc.redo() : doc.undo())
-    if (mod && k === 'y') return run(() => doc.redo())
-    if (mod && k === 'd' && board.sel.size) return run(() => board.copy())
-    if (mod && k === 'a') return run(() => {
-      if (board.tool !== 'select') board.setTool('select')
-      act('all')
-    })
-    if (mod || e.altKey) return
     if (k === ' ' && !e.target.closest('button, a')) return run(() => { board.space = true })
-    if (el.classList.contains('present')) {
+    if (presenting()) {
       if (k === 'escape') present(false)
       if (k === 'arrowright') run(() => act('next'))
       if (k === 'arrowleft') run(() => act('prev'))
       return
     }
-    if ((k === 'delete' || k === 'backspace') && board.sel.size) return run(() => doc.remove([...board.sel]))
-    if (k === 'enter' && board.corners) return run(() => board.close())
-    if (k === '=' || k === '+') return run(() => board.zoom(1.25))
-    if (k === '-') return run(() => board.zoom(0.8))
-    if (k === '0') return run(() => board.fit())
+    if (!mod && (k === '=' || k === '+')) return run(() => board.zoom(1.25))
+    if (!mod && k === '-') return run(() => board.zoom(0.8))
+    if (!mod && k === '0') return run(() => board.fit(220))
     if (k === 'pagedown') return run(() => act('go', board.phase + 1))
     if (k === 'pageup') return run(() => act('go', board.phase - 1))
+    if (!doc.locked) {
+      if (board.corners && ((mod && k === 'z') || k === 'backspace')) return run(() => board.unpoint())
+      if (mod && k === 'g' && board.sel.size) return run(() => board.group(!e.shiftKey))
+      if (mod && k === 'z') return run(() => e.shiftKey ? doc.redo() : doc.undo())
+      if (mod && k === 'y') return run(() => doc.redo())
+      if (mod && k === 'd' && board.sel.size) return run(() => board.copy())
+      if ((k === 'delete' || k === 'backspace') && board.sel.size) return run(() => doc.remove([...board.sel]))
+      if (k === 'enter' && board.corners) return run(() => board.close())
+      const step = { arrowleft: [-1, 0], arrowright: [1, 0], arrowup: [0, -1], arrowdown: [0, 1] }[k]
+      if (step && board.sel.size && e.target === board.el) return run(() => board.nudge(step[0] * (e.shiftKey ? 20 : 2), step[1] * (e.shiftKey ? 20 : 2)))
+    }
+    if (mod && k === 'a') return run(() => {
+      if (board.tool !== 'select') board.setTool('select')
+      act('all')
+    })
+    if (mod || e.altKey) return
+    if (k === 'enter' && board.sel.size === 1 && !board.focus && doc.item([...board.sel][0]).type === 'image') return run(() => act('open'))
     if (k === 'escape') return run(() => {
       if (board.corners) return board.close()
+      board.sketch('')
+      board.act = null
       board.setTool('select')
       board.select([])
     })
-    const step = { arrowleft: [-1, 0], arrowright: [1, 0], arrowup: [0, -1], arrowdown: [0, 1] }[k]
-    if (step && board.sel.size && e.target === board.el) return run(() => board.nudge(step[0] * (e.shiftKey ? 20 : 4), step[1] * (e.shiftKey ? 20 : 4)))
     const tool = tools.find(t => t[2].toLowerCase() === k)
-    if (tool) run(() => act('tool', tool[0]))
+    if (tool && (tool[0] !== 'crop' || board.focus) && (tool[0] !== 'image' || !doc.locked)) run(() => act('tool', tool[0]))
   }
   const release = e => { if (e.key === ' ') board.space = false }
+  const busy = e => typing(e.target) || document.querySelector('dialog[open]')
   const paste = e => {
-    const f = [...e.clipboardData.files].find(x => x.type.startsWith('image/'))
-    if (typing(e.target) || document.querySelector('dialog[open]')) return
+    if (busy(e)) return
     const text = e.clipboardData.getData('text/plain')
     if (text.startsWith('phaseline:')) {
       try {
-        unpack(JSON.parse(text.slice(10)))
+        land(JSON.parse(text.slice(10)))
       } catch {}
-    } else if (f) put(f, board.cursor)
+    } else put(e.clipboardData.files, board.cursor)
   }
   const copy = e => {
-    if (typing(e.target) || !board.sel.size || document.querySelector('dialog[open]')) return
+    if (busy(e) || !board.sel.size || doc.locked) return
     e.preventDefault()
-    e.clipboardData.setData('text/plain', pack())
+    e.clipboardData.setData('text/plain', lift())
     if (e.type === 'cut') doc.remove([...board.sel])
   }
-  const flush = () => document.activeElement?.blur?.()
-  const screen = () => { if (!document.fullscreenElement && el.classList.contains('present')) present(false) }
-  addEventListener('keydown', keys)
-  addEventListener('keyup', release)
-  addEventListener('paste', paste)
-  addEventListener('copy', copy)
-  addEventListener('cut', copy)
-  addEventListener('pagehide', flush)
+  const flush = () => {
+    document.activeElement?.blur?.()
+    if (doc.saving) doc.flush()
+  }
+  const screen = () => { if (!document.fullscreenElement && presenting()) present(false) }
+  const listen = [['keydown', keys], ['keyup', release], ['paste', paste], ['copy', copy], ['cut', copy], ['pagehide', flush]]
+  for (const [type, fn] of listen) addEventListener(type, fn)
   document.addEventListener('fullscreenchange', screen)
 
-  const stop = doc.watch(refresh)
-  refresh()
-  requestAnimationFrame(() => {
-    board.fit()
-    board.render()
-    if (doc.board.height) terrain(doc.board.height).then(() => board.render())
+  const stop = doc.watch(change => {
+    if (change.full) return toast('Storage is full. Delete a board or an image')
+    if (board.focus && !doc.item(board.focus)) {
+      const next = first()
+      return location.replace(`#/b/${doc.board.id}${next ? `/${next.id}` : ''}`)
+    }
+    refresh()
+    shots(change.meta)
   })
 
-  return () => {
+  session.leave = () => {
     document.activeElement?.blur?.()
     stop()
+    session.live?.close()
     board.destroy()
-    removeEventListener('keydown', keys)
-    removeEventListener('keyup', release)
-    removeEventListener('paste', paste)
-    removeEventListener('copy', copy)
-    removeEventListener('cut', copy)
-    removeEventListener('pagehide', flush)
+    clearTimeout(shotTimer)
+    for (const [type, fn] of listen) removeEventListener(type, fn)
     document.removeEventListener('fullscreenchange', screen)
+    return doc.saving ? doc.flush() : Promise.resolve()
   }
+
+  const lead = image || (prefs.ui === 'strat' ? first()?.id || 'new' : '')
+  if (lead && lead !== image) history.replaceState(null, '', `#/b/${doc.board.id}/${lead}`)
+  session.look(lead)
+  if (doc.board.live) connect()
+  requestAnimationFrame(() => board.fit())
+  return session
 }
