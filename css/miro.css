@@ -4,19 +4,14 @@
 .miro .tools,
 .miro .ctx,
 .miro .phases,
-.miro .zoom { position: absolute; z-index: 2; display: flex; align-items: center; gap: 2px; padding: 5px; border-radius: 10px; background: var(--panel); box-shadow: 0 2px 10px rgb(20 24 30 / .14), 0 0 0 1px rgb(20 24 30 / .07) }
-.miro.editor button { background: none }
-.miro.editor button:not(:disabled, .on, .primary):hover { background: var(--raise) }
-.miro.editor button.on,
-.miro.editor button.primary { background: var(--accent) }
-.miro.editor button.star.on { background: none }
-.miro.editor .swatch,
-.miro.editor .swatch:hover,
-.miro.editor .swatch.on { background: var(--c) !important }
-.miro.editor .swatch.custom { background: var(--raise) !important }
+.miro .zoom { position: absolute; z-index: 2; display: flex; align-items: center; gap: 2px; padding: 5px; border-radius: 12px; background: var(--panel); box-shadow: 0 6px 24px #000, 0 0 0 1px var(--line) }
+.miro button:not(.swatch) { background: none }
+.miro button:not(.swatch, :disabled, .on, .primary):hover { background: var(--raise) }
+.miro button.primary,
+.miro button.on:not(.swatch, .star) { background: var(--accent) }
 .miro .bar { top: 14px; left: 14px }
 .miro .bar button { padding: 0 8px }
-.miro .bar .link { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 6px; color: inherit }
+.miro .bar .link { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 7px; color: inherit; transition: background-color .14s }
 .miro .bar .link:hover { background: var(--raise) }
 .miro .bar i,
 .miro .phases i { width: 1px; height: 22px; margin: 0 4px; background: var(--line) }
@@ -26,21 +21,29 @@
 .miro .tools button { width: 38px; min-height: 38px; padding: 0 }
 .miro .ctx { align-items: stretch; gap: 12px; padding: 12px }
 .miro .ctx.empty { display: none }
-.miro .ctx:not(.picked) { top: 50%; left: 76px; flex-direction: column; width: 292px; transform: translateY(-50%) }
+.miro .ctx:not(.picked) { top: 50%; left: 76px; flex-direction: column; width: 292px; translate: 0 -50%; transform-origin: left center }
+.miro .ctx.arrive { animation: arrive .16s var(--out) }
 .miro .ctx.picked { flex-wrap: wrap; align-items: center; width: max-content; max-width: min(500px, calc(100% - 110px)); gap: 6px 14px; padding: 8px 10px }
-.miro .ctx.picked .range { grid-template-columns: auto 90px 34px }
+.miro .ctx.picked .wide { width: auto }
+.miro .ctx.picked .range { grid-template-columns: auto 90px 38px }
 .miro .ctx.picked .swatch { width: 24px; height: 24px; border-radius: 50% }
 .miro .ctx.picked .field input { width: 110px }
-.miro .locks button { border: 1px solid var(--line) }
+.miro .locks button { box-shadow: inset 0 0 0 1px var(--line) }
 .miro .ctx .segment button { padding: 0 4px; font-size: 13px }
-.miro .palette button.on,
-.miro .graphics button.on { background: var(--raise) !important; color: var(--text); box-shadow: inset 0 0 0 2px var(--accent) }
+.miro .palette button.on { background: var(--raise) !important }
 .miro .phases { bottom: 14px; left: 50%; max-width: calc(100% - 480px); overflow-x: auto; transform: translateX(-50%) }
-.miro .phases button { flex: none }
+.miro .phases button { position: relative; flex: none; overflow: hidden }
+.miro .phases button.on::after { content: ""; position: absolute; right: 0; bottom: 0; left: 0; height: 4px; background: #000; transform: scaleX(0); transform-origin: left }
+.miro.playing .phases button.on::after { transform: scaleX(var(--run, 0)) }
 .miro .zoom { right: 14px; bottom: 14px }
 .miro .zoom button { padding: 0 8px }
-.miro .plan { position: absolute; top: 70px; right: 14px; bottom: 70px; z-index: 2; width: 360px; padding: 18px; border-radius: 10px; background: var(--panel); box-shadow: 0 2px 10px rgb(20 24 30 / .14), 0 0 0 1px rgb(20 24 30 / .07); overflow: auto }
-@media (max-height: 740px) {
+.miro .drawer { position: absolute; top: 72px; right: 14px; bottom: 72px; z-index: 2; display: flex; flex-direction: column; gap: 12px; width: 360px; padding: 12px; border-radius: 12px; background: var(--panel); box-shadow: 0 6px 24px #000, 0 0 0 1px var(--line); transform: translateX(390px); visibility: hidden; transition: transform .26s var(--out), visibility 0s .26s }
+.miro.opened .drawer { transform: none; visibility: visible; transition: transform .26s var(--out) }
+.miro .drawer .tabs { display: flex; gap: 4px }
+.miro .drawer .tabs button { flex: 1 }
+.miro .plan { flex: 1; min-height: 0; padding: 4px; overflow: auto }
+.miro .chat { flex: 1 }
+@media (max-height: 760px) {
   .miro .tools { display: grid; grid-template-columns: 1fr 1fr }
   .miro .ctx:not(.picked) { left: 116px }
 }
@@ -48,15 +51,16 @@
   .miro .share button span { display: none }
 }
 @media (max-width: 760px) {
-  .miro .bar { top: 8px; left: 8px; right: 8px }
+  .miro .bar { top: 8px; right: 8px; left: 8px }
   .miro .title { flex: 1; width: 60px }
   .miro .share { top: 62px; right: 8px }
-  .miro .tools { top: auto; bottom: 62px; left: 8px; right: 8px; display: flex; flex-direction: row; overflow-x: auto; transform: none }
+  .miro .tools { top: auto; right: 8px; bottom: 62px; left: 8px; display: flex; flex-direction: row; overflow-x: auto; transform: none }
   .miro .tools button { flex: none }
   .miro .ctx,
   .miro .ctx:not(.picked),
-  .miro .ctx.picked { top: auto; right: 8px; bottom: 120px; left: 8px; width: auto; max-width: none; max-height: 40vh; overflow: auto; transform: none }
+  .miro .ctx.picked { top: auto; right: 8px; bottom: 120px; left: 8px; width: auto; max-width: none; max-height: 40vh; overflow: auto; translate: none }
   .miro .phases { right: 8px; bottom: 8px; left: 8px; max-width: none; transform: none }
   .miro .zoom { display: none }
-  .miro .plan { top: 116px; right: 8px; bottom: 120px; left: 8px; width: auto }
+  .miro .drawer { top: 116px; right: 8px; bottom: 120px; left: 8px; width: auto; transform: translateY(40px); opacity: 0 }
+  .miro.opened .drawer { opacity: 1 }
 }
