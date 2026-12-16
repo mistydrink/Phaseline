@@ -151,6 +151,7 @@ const pdf = async pages => {
 export const exportBoard = async (board, { type, phases, order }, ctx) => {
   await document.fonts?.ready
   const name = file(board.title)
+  if (type === 'file') return save(new Blob([JSON.stringify(board)], { type: 'application/json' }), `${name}.phaseline`)
   if (type === 'png') {
     for (const n of phases) save(await blobOf(await canvas(board, n, ctx, 2400), 'image/png'), phases.length > 1 ? `${name} ${file(board.phases[n].name)}.png` : `${name}.png`)
     return
