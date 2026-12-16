@@ -1,4 +1,4 @@
-import { affiliations } from './symbols.js'
+import { affiliations, units, echelons } from './symbols.js'
 
 const root = 'phaseline:'
 const read = (key, fallback) => {
@@ -174,4 +174,60 @@ export class Doc {
     this.board = { ...JSON.parse(v.data), id: this.board.id }
     this.commit('Restored a version')
   }
+}
+
+const number = (v, low, high, fallback) => Number.isFinite(v) ? Math.max(low, Math.min(high, v)) : fallback
+const words = (v, max) => typeof v === 'string' ? v.slice(0, max) : ''
+const picture = v => typeof v === 'string' && /^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(v)
+const points = { sym: 1, text: 1, los: 1, rect: 2, ellipse: 2, obj: 2, aa: 2, image: 2, note: 2, pen: 2, poly: 3, arrow: 3, line: 3, axis: 3, pl: 3, bdy: 3 }
+const shape = (type, pts) => Array.isArray(pts) && pts.length >= points[type] && pts.length < 20000 && pts.every(p => Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1])) ? pts.map(p => [p[0], p[1]]) : null
+
+export const cleanItem = i => {
+  if (!i || !Object.hasOwn(points, i.type)) return null
+  const out = { type: i.type, label: words(i.label, 60) }
+  if (/^#[0-9a-f]{6}$/i.test(i.color)) out.color = i.color
+  else if (i.type !== 'sym') out.color = '#ffffff'
+  if (['note', 'text'].includes(i.type)) out.text = words(i.text, 4000)
+  if (i.type === 'sym') Object.assign(out, { unit: Object.hasOwn(units, i.unit) ? i.unit : 'any', aff: Object.hasOwn(affiliations, i.aff) ? i.aff : 'friend' })
+  if (['sym', 'bdy'].includes(i.type)) out.ech = Object.hasOwn(echelons, i.ech) ? i.ech : 'squad'
+  out.w = number(i.w, 1, 200, 5)
+  out.head = number(i.head, 4, 400, 30)
+  out.size = number(i.size, 0.25, 12, 1)
+  out.rot = number(i.rot, -360, 360, 0)
+  if (i.fill != null) out.fill = number(i.fill, 0, 1, 0.15)
+  if (i.type === 'los') Object.assign(out, { range: number(i.range, 40, 4000, 320), eye: number(i.eye, 0, 200, 4), relief: number(i.relief, 1, 2000, 120) })
+  if (i.type === 'image') {
+    if (typeof i.src !== 'string' || !/^(assets\/map\.jpg|asset:[a-z0-9]+)$/.test(i.src)) return null
+    out.src = i.src
+  }
+  for (const key of ['dash', 'lockSize', 'lockPos']) if (i[key] === true) out[key] = true
+  if (/^[a-z0-9]{1,20}$/.test(i.group)) out.group = i.group
+  return out
+}
+
+export const cleanClip = list => Array.isArray(list) ? list.slice(0, 2000).map(i => {
+  const item = cleanItem(i)
+  const pts = item && shape(item.type, i.pts)
+  return pts && { ...item, lockPos: undefined, solo: i.solo === true, pts }
+}).filter(Boolean) : []
+
+export const cleanBoard = raw => {
+  if (!raw || !Array.isArray(raw.items) || !Array.isArray(raw.phases) || !raw.phases.length) return null
+  const base = blank()
+  const phases = raw.phases.slice(0, 100).map((p, n) => phase(words(p?.name, 40) || `Phase ${n + 1}`, words(p?.task, 20000), Array.isArray(p?.view) && p.view.length === 3 && p.view.every(Number.isFinite) && p.view[2] > 0 ? p.view : null))
+  const assets = {}
+  for (const [key, src] of Object.entries(raw.assets || {})) if (/^[a-z0-9]+$/.test(key) && picture(src)) assets[key] = src
+  const items = raw.items.slice(0, 5000).map(i => {
+    const item = cleanItem(i)
+    if (!item) return null
+    const k = {}
+    for (const [key, pts] of Object.entries(i.k || {})) {
+      const good = /^\d{1,3}$/.test(key) && Number(key) < phases.length && shape(item.type, pts)
+      if (good) k[key] = good
+    }
+    if (!Object.keys(k).length) return null
+    if (Number.isInteger(i.only) && k[i.only]) item.only = i.only
+    return { ...item, id: uid(), k }
+  }).filter(Boolean)
+  return { ...base, title: words(raw.title, 80) || 'Untitled', order: Object.fromEntries(Object.keys(base.order).map(key => [key, words(raw.order?.[key], 20000)])), phases, items, assets, ...(picture(raw.height) ? { height: raw.height } : {}) }
 }
