@@ -20,6 +20,7 @@ const wrap = (text, width, size) => {
   })
 }
 
+const part = (c, ctx) => ctx.grow < 1 ? c.slice(0, Math.max(2, Math.ceil(c.length * ctx.grow))) : c
 const hit = (d, w) => `<path d="${d}" fill="none" stroke="transparent" stroke-width="${Math.max(w, 22)}"/>`
 const line = (d, i, extra = '') => `<path d="${d}" fill="none" stroke="${i.color}" stroke-width="${i.w}" stroke-linecap="round" stroke-linejoin="round" ${i.dash ? `stroke-dasharray="${i.w * 3} ${i.w * 2.5}"` : ''} ${extra}/>`
 
@@ -28,17 +29,24 @@ const draw = {
     const b = symbolBounds(i.aff)
     return `<g transform="translate(${p[0]} ${p[1]}) scale(${i.size}) rotate(${i.rot || 0})"><rect x="${-b.x}" y="${-b.y}" width="${b.x * 2}" height="${b.y * 2}" fill="transparent"/>${symbolBody(i)}${label(i.label, b.x + 8, 7, 20, '#fff', 'start')}</g>`
   },
-  image: (i, pts, ctx) => {
+  image: (i, pts) => {
+    if (!i.grid) return ''
     const b = box(pts)
-    return `<image href="${esc(ctx.asset(i.src))}" x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" preserveAspectRatio="none"/>`
+    const s = b.w / i.grid
+    const rows = Math.ceil(b.h / s - 0.001)
+    const f = Math.min(s * 0.22, b.w / 60)
+    const name = n => (n > 25 ? String.fromCharCode(64 + Math.floor(n / 26)) : '') + String.fromCharCode(65 + n % 26)
+    const lines = [...Array.from({ length: i.grid - 1 }, (_, n) => `M${b.x + s * (n + 1)} ${b.y}v${b.h}`), ...Array.from({ length: rows - 1 }, (_, n) => `M${b.x} ${b.y + s * (n + 1)}h${b.w}`)].join('')
+    const marks = [...Array.from({ length: i.grid }, (_, n) => `<text x="${b.x + s * (n + 0.5)}" y="${b.y + f * 1.2}" text-anchor="middle">${name(n)}</text>`), ...Array.from({ length: rows }, (_, n) => `<text x="${b.x + f * 0.5}" y="${Math.min(b.y + b.h - f * 0.4, b.y + s * (n + 0.5) + f * 0.35)}">${n + 1}</text>`)].join('')
+    return `<g pointer-events="none"><path d="${lines}" fill="none" stroke="#fff" stroke-opacity=".38" stroke-width="${b.w / 1200}"/><g font-size="${f}" font-weight="600" fill="#fff" stroke="#000" stroke-width="${f * 0.2}" paint-order="stroke">${marks}</g></g>`
   },
-  arrow: (i, pts) => {
-    const c = curve(pts)
+  arrow: (i, pts, ctx) => {
+    const c = part(curve(pts), ctx)
     const shaft = trim(c, i.head * 0.9)
     return hit(path(c), i.w) + `<path d="${path(shaft)}" fill="none" stroke="${i.color}" stroke-width="${i.w}" ${i.dash ? `stroke-dasharray="${i.w * 3} ${i.w * 2}"` : ''}/><path d="${path(head(shaft, c.at(-1), i.head), true)}" fill="${i.color}"/>`
   },
-  line: (i, pts) => hit(path(curve(pts)), i.w) + line(path(curve(pts)), i),
-  pen: (i, pts) => hit(smooth(pts), i.w) + line(smooth(pts), i),
+  line: (i, pts, ctx) => hit(path(curve(pts)), i.w) + line(path(part(curve(pts), ctx)), i),
+  pen: (i, pts, ctx) => hit(smooth(pts), i.w) + line(smooth(part(pts, ctx)), i),
   rect: (i, pts) => {
     const b = box(pts)
     return `<rect x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" fill="${i.color}" fill-opacity="${i.fill ?? 0.15}" stroke="${i.color}" stroke-width="${i.w}" ${i.dash ? `stroke-dasharray="${i.w * 3} ${i.w * 2}"` : ''}/>${label(i.label, b.x + b.w / 2, b.y + b.h / 2 + 8, 24)}`
@@ -59,8 +67,8 @@ const draw = {
     const rows = wrap(i.text, b.w - s * 1.4, s)
     return `<rect x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" rx="3" fill="${i.color}"/>` + rows.map((r, n) => `<text x="${b.x + s * 0.7}" y="${b.y + s * (1.5 + n * 1.3)}" font-size="${s}" fill="#17191b">${esc(r)}</text>`).join('')
   },
-  pl: (i, pts) => {
-    const c = curve(pts)
+  pl: (i, pts, ctx) => {
+    const c = part(curve(pts), ctx)
     const [a, z] = [c[0], c.at(-1)]
     const flat = Math.abs(a[0] - z[0]) > Math.abs(a[1] - z[1])
     const [p, q] = flat ? (a[0] < z[0] ? [a, z] : [z, a]) : (a[1] < z[1] ? [a, z] : [z, a])
@@ -80,13 +88,13 @@ const draw = {
     const d = path(trim(c.slice(0, 21), gap)) + path(trim(c.slice(20).reverse(), gap))
     return hit(path(c), i.w) + line(d, i) + `<g transform="translate(${m[0]} ${m[1]}) rotate(${angle})">${inner}</g>`
   },
-  axis: (i, pts) => {
-    const c = curve(pts)
+  axis: (i, pts, ctx) => {
+    const c = part(curve(pts), ctx)
     const shaft = trim(c, i.head)
     const l = offset(shaft, i.w / 2)
     const r = offset(shaft, -i.w / 2)
     const h = head(shaft, c.at(-1), i.head, 0.85)
-    return `<path d="${path([...l, ...h, ...r.reverse()])}" fill="${i.color}" fill-opacity=".18" stroke="${i.color}" stroke-width="4" stroke-linejoin="round"/>${label(i.label, c[16][0], c[16][1] + 8, 22)}`
+    return `<path d="${path([...l, ...h, ...r.reverse()])}" fill="${i.color}" fill-opacity=".18" stroke="${i.color}" stroke-width="4" stroke-linejoin="round"/>${ctx.grow < 1 ? '' : label(i.label, c[16][0], c[16][1] + 8, 22)}`
   },
   obj: (i, pts) => {
     const b = box(pts)
@@ -103,11 +111,7 @@ const draw = {
   }
 }
 
-export const itemSVG = (item, pts, ctx, alpha = 1) =>
-  `<g data-id="${item.id}"${item.lockPos ? ' class="fixed"' : ''} opacity="${alpha}">${draw[item.type](item, pts, ctx)}</g>`
-
-const depth = { image: 0, los: 1 }
-export const stacked = items => [...items].sort((a, b) => (depth[a.type] ?? 2) - (depth[b.type] ?? 2))
+export const body = (item, pts, ctx) => draw[item.type](item, pts, ctx)
 
 const bent = new Set(['arrow', 'line', 'axis', 'pl', 'bdy'])
 const boxed = new Set(['rect', 'ellipse', 'obj', 'aa', 'image', 'note'])
