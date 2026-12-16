@@ -1,6 +1,6 @@
-import { resolve } from './store.js'
+import { resolve, uid } from './store.js'
 import { itemSVG, stacked, bounds, isBent, isBoxed } from './render.js'
-import { box, curve, lerp, dist, recognize, path, smooth } from './geometry.js'
+import { box, curve, lerp, dist, angled, recognize, path, smooth } from './geometry.js'
 import { sight } from './los.js'
 
 const ns = 'http://www.w3.org/2000/svg'
@@ -37,11 +37,8 @@ export class Board {
     for (const type of ['pointerup', 'pointercancel']) this.el.addEventListener(type, e => this.up(e))
     this.el.addEventListener('wheel', e => this.wheel(e), { passive: false })
     this.el.addEventListener('dblclick', e => this.double(e))
-    this.el.addEventListener('contextmenu', e => {
-      e.preventDefault()
-      const id = this.hit(e)
-      if (id) this.select([id])
-    })
+    this.el.addEventListener('contextmenu', e => e.preventDefault())
+    this.el.addEventListener('pointerleave', () => { if (!this.act && this.tool === 'sym') this.sketch('') })
     this.resize = new ResizeObserver(() => this.paint())
     this.resize.observe(this.el)
     this.stop = doc.watch(() => {
@@ -55,7 +52,6 @@ export class Board {
     this.stop()
     this.resize.disconnect()
     cancelAnimationFrame(this.frame)
-    cancelAnimationFrame(this.flight)
     clearTimeout(this.playing)
   }
 
@@ -147,8 +143,13 @@ export class Board {
     return document.elementFromPoint(e.clientX, e.clientY)?.closest?.('[data-id]')?.dataset.id
   }
 
+  grouped(ids) {
+    const groups = new Set(ids.map(id => this.doc.item(id)?.group).filter(Boolean))
+    return [...new Set([...ids, ...this.doc.board.items.filter(i => groups.has(i.group) && this.pts(i)).map(i => i.id)])]
+  }
+
   select(ids) {
-    this.sel = new Set(ids)
+    this.sel = new Set(this.grouped(ids))
     this.outline()
     this.hooks.select?.()
   }
@@ -193,6 +194,7 @@ export class Board {
     if (e.target.closest('.edit')) return
     this.el.focus({ preventScroll: true })
     this.commitEdit()
+    this.settle()
     this.el.setPointerCapture(e.pointerId)
     this.pointers.set(e.pointerId, [e.clientX, e.clientY])
     if (this.pointers.size === 2) {
@@ -204,7 +206,11 @@ export class Board {
     const p = this.at(e)
     const screen = [e.clientX, e.clientY]
     if (e.button === 1 || e.button === 2 || this.space || this.tool === 'hand') {
-      if (e.button !== 2) this.act = { kind: 'pan', screen }
+      if (e.button === 2 && this.corners) {
+        this.close()
+        return
+      }
+      this.act = { kind: 'pan', screen, from: screen, menu: e.button === 2 }
       return
     }
     const under = document.elementFromPoint(e.clientX, e.clientY)
@@ -219,14 +225,17 @@ export class Board {
     if (this.tool === 'select') {
       const item = id && this.doc.item(id)
       if (!item || (item.type === 'image' && item.lockPos && !this.sel.has(id))) {
+        const keep = e.shiftKey ? [...this.sel] : []
         if (!e.shiftKey && this.sel.size) this.select([])
-        this.act = { kind: 'pan', screen }
+        this.act = e.pointerType === 'touch' ? { kind: 'pan', screen } : { kind: 'marquee', a: p, keep }
         return
       }
       if (e.shiftKey) {
         const next = new Set(this.sel)
-        next.has(id) ? next.delete(id) : next.add(id)
-        this.select([...next])
+        for (const g of this.grouped([id])) this.sel.has(id) ? next.delete(g) : next.add(g)
+        this.sel = next
+        this.outline()
+        this.hooks.select?.()
         return
       }
       if (!this.sel.has(id)) this.select([id])
@@ -234,6 +243,7 @@ export class Board {
         this.act = { kind: 'pan', screen }
         return
       }
+      if (e.altKey) this.copy(0)
       this.act = { kind: 'drag', p, start: [...this.sel].map(i => this.doc.item(i)).filter(i => !i.lockPos && this.pts(i)).map(i => [i, structuredClone(this.pts(i))]) }
     } else if (this.tool === 'sym') {
       const s = this.style
@@ -258,8 +268,11 @@ export class Board {
     } else if (this.tool === 'pen') {
       this.act = { kind: 'pen', pts: [p], screen }
     } else if (this.tool === 'poly') {
-      this.corners = [...(this.corners || []), p]
+      const pts = this.corners || []
+      if (pts.length > 2 && dist(pts[0], p) * this.view.z < 14) return this.close()
+      this.corners = [...pts, e.shiftKey && pts.length ? angled(pts.at(-1), p) : p]
       this.sketchPoly(p)
+      this.hooks.tool?.()
     } else if (drawn.has(type)) {
       this.act = { kind: 'draw', type, a: p, b: p }
     }
@@ -268,7 +281,12 @@ export class Board {
   move(e) {
     if (this.pointers.has(e.pointerId)) this.pointers.set(e.pointerId, [e.clientX, e.clientY])
     const p = this.at(e)
-    if (this.corners?.length) this.sketchPoly(p)
+    this.cursor = p
+    if (this.corners?.length) this.sketchPoly(e.shiftKey ? angled(this.corners.at(-1), p) : p)
+    if (this.tool === 'sym' && !this.act && e.pointerType !== 'touch') {
+      const s = this.style
+      this.sketch(itemSVG({ id: 'draft', type: 'sym', unit: s.unit, aff: s.aff, ech: s.ech, color: s.symColor, size: 1 }, [p], this.ctx(), 0.6))
+    }
     const act = this.act
     if (!act) return
     if (act.kind === 'pinch') {
@@ -285,6 +303,12 @@ export class Board {
       this.view.y += e.clientY - act.screen[1]
       act.screen = [e.clientX, e.clientY]
       this.paint()
+    } else if (act.kind === 'marquee') {
+      const m = box([act.a, p])
+      if (Math.hypot(m.w, m.h) * this.view.z < 4) return
+      this.sketch(`<rect x="${m.x}" y="${m.y}" width="${m.w}" height="${m.h}" class="marquee" stroke-width="${1.5 / this.view.z}"/>`)
+      this.sel = new Set(this.grouped([...act.keep, ...this.within(m)]))
+      this.outline()
     } else if (act.kind === 'drag') {
       const [dx, dy] = [p[0] - act.p[0], p[1] - act.p[1]]
       if (!act.on && Math.hypot(dx, dy) * this.view.z < 3) return
@@ -308,7 +332,7 @@ export class Board {
         if (act.clean) this.sketch(itemSVG({ ...this.make(act.clean.type, act.clean.pts), id: 'draft' }, act.clean.pts, this.ctx()))
       }, 420)
     } else if (act.kind === 'draw') {
-      act.b = e.shiftKey && isBoxed(act.type) ? this.square(act.a, p) : p
+      act.b = !e.shiftKey ? p : isBoxed(act.type) ? this.square(act.a, p) : angled(act.a, p)
       const pts = this.sized(act.type, act.a, act.b)
       this.sketch(itemSVG({ ...this.make(act.type, pts), id: 'draft' }, pts, this.ctx()))
     }
@@ -320,6 +344,11 @@ export class Board {
     const act = this.act
     if (!act) return
     this.act = null
+    if (act.kind === 'marquee') {
+      this.draft.innerHTML = ''
+      this.hooks.select?.()
+    }
+    if (act.menu && e.type === 'pointerup' && dist(act.from, [e.clientX, e.clientY]) < 5) this.menu(e)
     if (act.kind === 'drag' && act.on) this.doc.commit(act.start.length > 1 ? `Moved ${act.start.length} objects` : `Moved ${this.name(act.start[0][0])}`)
     if (act.kind === 'grip' && act.on) this.doc.commit(`Resized ${this.name(act.item)}`)
     if (act.kind === 'erase' && act.ids?.size) this.doc.remove([...act.ids])
@@ -351,16 +380,54 @@ export class Board {
     return [a[0] + s * Math.sign(p[0] - a[0] || 1), a[1] + s * Math.sign(p[1] - a[1] || 1)]
   }
 
+  within(m) {
+    const inside = p => p[0] >= m.x && p[0] <= m.x + m.w && p[1] >= m.y && p[1] <= m.y + m.h
+    return this.doc.board.items.filter(i => {
+      const pts = this.pts(i)
+      if (!pts || (i.lockPos && i.lockSize)) return false
+      if (isBent(i.type)) return curve(pts).some(inside)
+      if (i.type === 'pen') return pts.some(inside)
+      const b = bounds(i, pts)
+      const apart = b.x > m.x + m.w || b.y > m.y + m.h || b.x + b.w < m.x || b.y + b.h < m.y
+      const around = b.x < m.x && b.y < m.y && b.x + b.w > m.x + m.w && b.y + b.h > m.y + m.h
+      return !apart && !around
+    }).map(i => i.id)
+  }
+
+  menu(e) {
+    this.cursor = this.at(e)
+    const id = this.hit(e)
+    if (this.tool !== 'select') this.setTool('select')
+    if (id && !this.sel.has(id)) this.select([id])
+    if (!id && this.sel.size) this.select([])
+    this.hooks.menu?.(e)
+  }
+
+  close() {
+    const item = this.finish()
+    this.setTool('select')
+    if (item) this.select([item.id])
+  }
+
+  unpoint() {
+    this.corners.pop()
+    if (!this.corners.length) this.corners = null
+    this.corners ? this.sketchPoly(this.cursor) : this.sketch('')
+    this.hooks.tool?.()
+  }
+
   sketchPoly(p) {
-    const pts = [...this.corners, p]
-    this.sketch(`<path d="${path(pts)}" fill="${this.style.color}" fill-opacity=".15" stroke="${this.style.color}" stroke-width="${this.style.w}" stroke-linejoin="round"/>`)
+    const ready = this.corners.length > 2
+    const near = ready && dist(this.corners[0], p) * this.view.z < 14
+    const pts = near ? [...this.corners, this.corners[0]] : [...this.corners, p]
+    this.sketch(`<path d="${path(pts)}" fill="${this.style.color}" fill-opacity=".15" stroke="${this.style.color}" stroke-width="${this.style.w}" stroke-linejoin="round"/><circle cx="${pts[0][0]}" cy="${pts[0][1]}" r="${(near ? 11 : 7) / this.view.z}" fill="${ready ? this.style.color : '#fff'}" stroke="#17191b" stroke-width="${2 / this.view.z}"/>`)
   }
 
   finish() {
     const pts = this.corners?.filter((p, i, all) => !i || dist(p, all[i - 1]) * this.view.z > 4)
     this.corners = null
     this.draft.innerHTML = ''
-    if (pts?.length > 2) this.doc.add(this.make('poly', pts), 'Added polygon')
+    if (pts?.length > 2) return this.doc.add(this.make('poly', pts), 'Added polygon')
   }
 
   pull({ grip, item, start, size, b }, p, shift) {
@@ -386,6 +453,7 @@ export class Board {
     } else {
       const pts = structuredClone(start)
       const n = Number(grip)
+      if (shift && isBent(item.type) && n !== 1) p = angled(start[n ? 0 : 2], p)
       if (isBent(item.type) && n !== 1) {
         const other = n ? start[0] : start[2]
         const old = [(start[0][0] + start[2][0]) / 2, (start[0][1] + start[2][1]) / 2]
@@ -418,7 +486,7 @@ export class Board {
   }
 
   double(e) {
-    if (this.tool === 'poly') return this.setTool('select')
+    if (this.tool === 'poly') return this.close()
     const id = this.hit(e)
     const item = id && this.doc.item(id)
     if (!item) return
@@ -460,20 +528,56 @@ export class Board {
     this.el.focus({ preventScroll: true })
   }
 
-  copy() {
-    const made = [...this.sel].map(id => {
-      const item = structuredClone(this.doc.item(id))
-      const pts = this.pts(item).map(p => [p[0] + 40, p[1] + 40])
-      delete item.id
-      return { ...item, lockPos: false, only: item.only == null ? undefined : this.phase, k: { [this.phase]: pts } }
+  lift() {
+    return [...this.sel].map(id => this.doc.item(id)).filter(i => i && this.pts(i)).map(i => {
+      const { id, k, only, lockPos, ...rest } = structuredClone(i)
+      return { ...rest, solo: only != null, pts: structuredClone(this.pts(i)) }
     })
-    const ids = made.map(item => {
-      const id = Math.random().toString(36).slice(2, 10)
-      this.doc.board.items.push({ ...item, id })
-      return id
+  }
+
+  drop(lifted, by, label) {
+    const groups = new Map()
+    const ids = lifted.map(({ solo, pts, group, ...rest }) => {
+      if (group && !groups.has(group)) groups.set(group, uid())
+      const item = { ...rest, id: uid(), group: groups.get(group), k: { [this.phase]: pts.map(p => [p[0] + by[0], p[1] + by[1]]) } }
+      if (solo) item.only = this.phase
+      this.doc.board.items.push(item)
+      return item.id
     })
-    this.doc.commit('Duplicated')
+    this.doc.commit(label)
     this.select(ids)
+  }
+
+  copy(by = 40) { this.drop(this.lift(), [by, by], 'Duplicated') }
+
+  paste(lifted) {
+    if (!lifted?.length) return
+    const b = box(lifted.flatMap(i => i.pts))
+    const at = this.cursor || this.camera()
+    if (this.tool !== 'select') this.setTool('select')
+    this.drop(lifted, [at[0] - b.x - b.w / 2, at[1] - b.y - b.h / 2], 'Pasted')
+  }
+
+  group(on) {
+    const id = on ? uid() : undefined
+    for (const i of this.sel) this.doc.item(i).group = id
+    this.doc.commit(on ? 'Grouped' : 'Ungrouped')
+  }
+
+  span(value) {
+    const at = this.phase
+    for (const id of this.sel) {
+      const item = this.doc.item(id)
+      const pts = this.pts(item)
+      if (value === 'one') Object.assign(item, { only: at, k: { [at]: pts } })
+      else {
+        delete item.only
+        const keys = Object.keys(item.k).map(Number).sort((a, b) => a - b)
+        if (value === 'all') item.k[0] ??= item.k[keys[0]]
+        else item.k = Object.fromEntries([[at, pts], ...keys.filter(n => n > at).map(n => [n, item.k[n]])])
+      }
+    }
+    this.doc.commit('Changed phases shown')
   }
 
   nudge(dx, dy) {
@@ -528,7 +632,7 @@ export class Board {
     return box(all.flatMap(b => [[b.x, b.y], [b.x + b.w, b.y + b.h]]))
   }
 
-  fit(instant) {
+  fit() {
     const b = this.extent()
     const r = this.el.getBoundingClientRect()
     const pad = this.hooks.inset?.() || [30, 30, 30, 30]
@@ -536,58 +640,46 @@ export class Board {
     const h = r.height - pad[0] - pad[2]
     const z = Math.min(w / b.w, h / b.h)
     const to = { x: pad[3] + (w - b.w * z) / 2 - b.x * z, y: pad[0] + (h - b.h * z) / 2 - b.y * z, z }
-    if (instant) {
-      this.view = to
-      this.paint()
-    } else this.fly(to)
+    this.view = to
+    this.paint()
   }
 
-  fly(to) {
-    cancelAnimationFrame(this.flight)
-    if (calm.matches) {
-      this.view = to
-      return this.paint()
-    }
-    const from = { ...this.view }
-    const r = this.el.getBoundingClientRect()
-    const mid = v => [(r.width / 2 - v.x) / v.z, (r.height / 2 - v.y) / v.z]
-    const [a, b] = [mid(from), mid(to)]
-    const start = performance.now()
-    const step = now => {
-      const t = ease(Math.min(1, (now - start) / 900))
-      const z = from.z * (to.z / from.z) ** t
-      this.view = { x: r.width / 2 - lerp(a[0], b[0], t) * z, y: r.height / 2 - lerp(a[1], b[1], t) * z, z }
-      this.paint()
-      if (t < 1) this.flight = requestAnimationFrame(step)
-    }
-    this.flight = requestAnimationFrame(step)
+  settle() {
+    clearTimeout(this.playing)
+    cancelAnimationFrame(this.frame)
+    const was = this.playing || this.tween
+    this.playing = null
+    this.tween = null
+    if (!was) return
+    this.render()
+    this.hooks.phase?.()
   }
 
-  go(phase, jump) {
+  go(phase, jump, glide) {
     const target = Math.max(0, Math.min(this.doc.board.phases.length - 1, phase))
     this.commitEdit()
     this.finish()
+    if (!glide) this.settle()
     cancelAnimationFrame(this.frame)
+    this.tween = null
     const view = this.doc.board.phases[target].view
-    if (jump && view) this.fly(this.aim(view))
-    if (target === this.phase) {
-      this.tween = null
-      return this.render()
-    }
+    if (jump && view) this.view = this.aim(view)
+    if (target === this.phase) return this.render()
     const from = this.phase
     this.phase = target
     this.sel.clear()
+    if (glide && !calm.matches) {
+      const start = performance.now()
+      const step = now => {
+        const t = Math.min(1, (now - start) / 1200)
+        this.tween = t < 1 ? { from, t: ease(t) } : null
+        this.render()
+        if (t < 1) this.frame = requestAnimationFrame(step)
+      }
+      this.tween = { from, t: 0 }
+      this.frame = requestAnimationFrame(step)
+    } else this.render()
     this.hooks.phase?.()
-    if (calm.matches) return this.render()
-    const start = performance.now()
-    const step = now => {
-      const t = Math.min(1, (now - start) / 1200)
-      this.tween = t < 1 ? { from, t: ease(t) } : null
-      this.render()
-      if (t < 1) this.frame = requestAnimationFrame(step)
-    }
-    this.tween = { from, t: 0 }
-    this.frame = requestAnimationFrame(step)
   }
 
   play(on = !this.playing) {
@@ -600,12 +692,12 @@ export class Board {
           this.playing = null
           return this.hooks.phase?.()
         }
-        this.go(this.phase + 1)
+        this.go(this.phase + 1, false, true)
         this.playing = setTimeout(next, 2100)
       }
       const rewind = this.phase >= last && last > 0
       this.playing = setTimeout(next, rewind ? 1900 : 250)
-      if (rewind) this.go(0)
+      if (rewind) this.go(0, false, true)
     }
     this.hooks.phase?.()
   }
