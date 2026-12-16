@@ -1,0 +1,15 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "regions": ["iad1"],
+  "functions": {
+    "api/live.js": { "maxDuration": 300 },
+    "api/*.js": { "maxDuration": 30 }
+  },
+  "headers": [
+    {
+      "source": "/assets/(.*)",
+      "headers": [{ "key": "cache-control", "value": "public, max-age=604800" }]
+    }
+  ]
+}
