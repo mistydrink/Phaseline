@@ -30,6 +30,7 @@
 .miro .ctx.picked { flex-wrap: wrap; align-items: center; width: max-content; max-width: min(500px, calc(100% - 110px)); gap: 6px 14px; padding: 8px 10px }
 .miro .ctx.picked .range { grid-template-columns: auto 90px 34px }
 .miro .ctx.picked .swatch { width: 24px; height: 24px; border-radius: 50% }
+.miro .ctx.picked .field input { width: 110px }
 .miro .locks button { border: 1px solid var(--line) }
 .miro .ctx .segment button { padding: 0 4px; font-size: 13px }
 .miro .palette button.on,
