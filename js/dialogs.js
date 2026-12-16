@@ -46,7 +46,7 @@ export const historyDialog = (doc, phase) => {
 
 export const exportDialog = (board, phase, ctx) => {
   const d = open('Export', `<form class="export">
-    <div class="segment"><label><input type="radio" name="type" value="png" checked><span>PNG</span></label><label><input type="radio" name="type" value="pdf"><span>PDF</span></label></div>
+    <div class="segment"><label><input type="radio" name="type" value="png" checked><span>PNG</span></label><label><input type="radio" name="type" value="pdf"><span>PDF</span></label><label><input type="radio" name="type" value="file"><span>Board file</span></label></div>
     <div class="sheets">${board.phases.map((p, n) => `<label class="sheet"><input type="checkbox" name="phase" value="${n}" ${n === phase ? 'checked' : ''}><span class="thumb">${still(board, n, { asset: asset(board) })}</span><span>${esc(p.name)}</span></label>`).join('')}</div>
     <label class="check withorder"><input type="checkbox" name="order" checked><span>Operation order</span></label>
     <button class="primary">Export</button></form>`)
@@ -54,10 +54,11 @@ export const exportDialog = (board, phase, ctx) => {
   const sync = () => {
     const f = new FormData(form)
     form.querySelector('.withorder').hidden = f.get('type') !== 'pdf'
-    form.querySelector('.primary').disabled = !f.getAll('phase').length
+    form.querySelector('.sheets').hidden = f.get('type') === 'file'
+    form.querySelector('.primary').disabled = f.get('type') !== 'file' && !f.getAll('phase').length
   }
   form.onchange = e => {
-    if (e.target.name === 'type') for (const c of form.querySelectorAll('[name=phase]')) c.checked = e.target.value === 'pdf' || Number(c.value) === phase
+    if (e.target.name === 'type') for (const c of form.querySelectorAll('[name=phase]')) c.checked = e.target.value !== 'png' || Number(c.value) === phase
     sync()
   }
   form.onsubmit = async e => {
@@ -99,6 +100,8 @@ export const accessDialog = () => {
   }
   draw()
 }
+
+export const noticeDialog = title => open(title, '', 'small')
 
 export const confirmDialog = (title, action) => new Promise(done => {
   const d = open(title, `<div class="row end"><button type="button" class="no">Cancel</button><button type="button" class="danger">${action}</button></div>`, 'small')
