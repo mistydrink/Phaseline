@@ -30,7 +30,8 @@ export function failure(status) {
   return panel(status === 400 ? 'Sign-in expired or invalid' : 'Sign-in unavailable', '<a class="back" href="/">Try again</a>', status)
 }
 
-export const signIn = () => panel('Sign in with Discord', `
+export const signIn = () => {
+  const response = panel('Sign in with Discord', `
 <p>We collect your IP address for security purposes. Read our <a href="/terms">Terms of Service</a> and <a href="/privacy">Privacy Policy</a>.</p>
 <form method="post" action="/api/login"><input type="hidden" name="next"><button class="primary">Continue with Discord</button></form>
 <script>
@@ -42,6 +43,9 @@ form.addEventListener('submit', () => {
 addEventListener('pageshow', () => { form.querySelector('button').disabled = false })
 for (const link of document.links) link.hash = location.hash
 </script>`)
+  response.headers.set('referrer-policy', 'same-origin')
+  return response
+}
 
 const documents = {
   terms: ['Terms of Service', `
