@@ -1,3 +1,4 @@
+import { access, peers } from './_access.js'
 import http from 'node:http'
 import { randomUUID } from 'node:crypto'
 import { WebSocketServer } from 'ws'
@@ -10,7 +11,7 @@ const colors = ['#ff6b6b', '#4dd4ff', '#8cff8c', '#ffb14d', '#c79bff', '#ff8ad8'
 let listener
 
 const subscriber = async () => {
-  listener ??= redis().then(db => db.duplicate().on('error', () => {}).connect()).catch(error => {
+  listener ??= redis().then(db => db.duplicate({ socket: { connectTimeout: 5000, reconnectStrategy: undefined } }).on('error', () => {}).connect()).catch(error => {
     listener = null
     throw error
   })
@@ -179,16 +180,32 @@ const receive = (ws, m) => {
   if (m.t === 'show') return pass(ws, { t: 'show', id, name: ws.me.name, live: m.live === true, play: m.play === true, view: Array.isArray(m.view) && m.view.length === 3 && m.view.every(Number.isFinite) ? m.view : null, ...spot(m) })
 }
 
-const server = http.createServer((req, res) => {
-  res.setHeader('content-type', 'application/json')
-  res.end(JSON.stringify({ ready: ready() }))
-})
-const wss = new WebSocketServer({ server, maxPayload: 1500000 })
+async function check(req) {
+  const request = new Request('http://local/api/live', { headers: req.headers })
+  peers.set(request, req.socket.remoteAddress)
+  return (await access(request)).status
+}
 
-wss.on('connection', (ws, req) => {
-  const from = req.headers.origin
-  const host = req.headers['x-forwarded-host'] || req.headers.host
-  if (!ready() || (from && new URL(from).host !== host)) return ws.close(4003)
+const server = http.createServer(async (req, res) => {
+  const status = await check(req)
+  res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' })
+  res.end(JSON.stringify({ ready: status === 200 && ready() }))
+})
+const wss = new WebSocketServer({ noServer: true, maxPayload: 1500000 })
+
+server.on('upgrade', async (req, socket, head) => {
+  socket.on('error', () => socket.destroy())
+  const status = await check(req)
+  const origin = process.env.DISCORD_REDIRECT_URI
+  if (status !== 200 || !ready() || !origin || req.headers.origin !== URL.parse(origin)?.origin ||
+      req.url.split('?')[0] !== '/api/live') {
+    const code = status === 200 ? 403 : status
+    return socket.end('HTTP/1.1 ' + code + ' ' + http.STATUS_CODES[code] + '\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n')
+  }
+  wss.handleUpgrade(req, socket, head, ws => wss.emit('connection', ws))
+})
+
+wss.on('connection', ws => {
   let budget = 120
   let last = Date.now()
   let queue = Promise.resolve()
