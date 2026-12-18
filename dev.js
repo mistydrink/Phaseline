@@ -1,44 +1,51 @@
 import http from 'node:http'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
-import { extname, join, normalize } from 'node:path'
+import { extname, join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import live from './api/live.js'
 import * as boards from './api/boards.js'
 import * as miro from './api/miro.js'
+import { peers, denied } from './api/_access.js'
+import { GET as page } from './api/page.js'
+import { login, callback } from './api/_discord.js'
 
 const port = Number(process.env.PORT || 3000)
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.png': 'image/png' }
 const store = join(import.meta.dirname, '.local')
 await mkdir(store, { recursive: true })
 
-const read = async req => {
-  const parts = []
-  for await (const part of req) parts.push(part)
-  return Buffer.concat(parts)
-}
-
 const server = http.createServer(async (req, res) => {
-  const { pathname } = new URL(req.url, 'http://local')
   try {
-    if (pathname === '/api/miro') {
-      if (req.method !== 'GET') return res.writeHead(405, { allow: 'GET', 'cache-control': 'no-store' }).end()
-      const out = await miro.GET(new Request(`http://local${req.url}`, { method: req.method, headers: req.headers }))
-      res.writeHead(out.status, Object.fromEntries(out.headers))
-      return res.end(Buffer.from(await out.arrayBuffer()))
+    const url = new URL('http://local' + req.url)
+    const path = url.pathname
+    const headers = new Headers(req.headers)
+    headers.set('x-vercel-forwarded-for', req.socket.remoteAddress)
+    const request = new Request(url, { headers, method: req.method,
+      ...(['GET', 'HEAD'].includes(req.method) ? {} : { body: req, duplex: 'half' }) })
+    peers.set(request, req.socket.remoteAddress)
+    const send = async response => {
+      const fields = Object.fromEntries(response.headers)
+      if (response.headers.has('set-cookie')) fields['set-cookie'] = response.headers.getSetCookie()
+      res.writeHead(response.status, fields)
+      res.end(Buffer.from(await response.arrayBuffer()))
     }
-    if (pathname === '/api/image') {
-      const name = `${randomUUID()}.webp`
-      await writeFile(join(store, name), await read(req))
-      res.setHeader('content-type', 'application/json')
-      return res.end(JSON.stringify({ url: `/local/${name}` }))
+    if (['/', '/index.html', '/login', '/terms', '/privacy', '/api/page'].includes(path)) return await send(await page(request))
+    if (path === '/api/login' && req.method === 'POST') return await send(await login(request))
+    if (path === '/api/callback' && req.method === 'GET') return await send(await callback(request))
+    if (path === '/api/live') return live.emit('request', req, res)
+    if (path.startsWith('/api/') || path.startsWith('/local/')) {
+      if (path === '/api/miro') return await send(await miro.GET(request))
+      if (path === '/api/boards' && ['GET', 'POST', 'DELETE'].includes(req.method)) return await send(await boards[req.method](request))
+      const block = await denied(request)
+      if (block) return await send(block)
+      if (path === '/api/image' && req.method === 'POST') {
+        const name = randomUUID() + '.webp'
+        await writeFile(join(store, name), Buffer.from(await request.arrayBuffer()))
+        return await send(Response.json({ url: '/local/' + name }))
+      }
     }
-    if (pathname === '/api/boards') {
-      const body = ['GET', 'HEAD'].includes(req.method) ? undefined : await read(req)
-      const out = await boards[req.method](new Request(`http://local${req.url}`, { method: req.method, headers: req.headers, body }))
-      res.writeHead(out.status, Object.fromEntries(out.headers))
-      return res.end(await out.text())
-    }
-    const file = pathname.startsWith('/local/') ? join(store, normalize(pathname.slice(7))) : join(import.meta.dirname, normalize(pathname === '/' ? '/index.html' : pathname))
+    if (!/^\/(?:js|css|assets)\/[\w.-]+$/.test(path) && !/^\/local\/[\w-]+\.webp$/.test(path)) return res.writeHead(404).end()
+    const file = path.startsWith('/local/') ? join(store, path.slice(7)) : join(import.meta.dirname, path)
     res.setHeader('content-type', types[extname(file)] || 'application/octet-stream')
     res.end(await readFile(file))
   } catch {

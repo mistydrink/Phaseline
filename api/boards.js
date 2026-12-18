@@ -1,3 +1,4 @@
+import { denied } from './_access.js'
 import { del } from '@vercel/blob'
 import { cleanOps } from '../js/clean.js'
 import { ready, redis, token, digest, matches, keyOf, chatOf, room, keep, allow, address, reply } from './_store.js'
@@ -5,11 +6,15 @@ import { ready, redis, token, digest, matches, keyOf, chatOf, room, keep, allow,
 const most = 100
 const full = 22 * 1024 * 1024
 
-export async function GET() {
+export async function GET(request) {
+  const block = await denied(request)
+  if (block) return block
   return reply({ ready: ready() })
 }
 
 export async function POST(request) {
+  const block = await denied(request)
+  if (block) return block
   if (!ready()) return reply({ error: 'offline' }, 503)
   const text = await request.text()
   if (text.length > 1500000) return reply({ error: 'large' }, 413)
@@ -36,6 +41,8 @@ export async function POST(request) {
 }
 
 export async function DELETE(request) {
+  const block = await denied(request)
+  if (block) return block
   if (!ready()) return reply({ error: 'offline' }, 503)
   const { id, owner } = await request.json().catch(() => ({}))
   if (!/^[a-z0-9]{12}$/.test(id)) return reply({ error: 'bad' }, 400)
