@@ -9,6 +9,29 @@ import { calm } from './motion.js'
 
 const root = document.getElementById('root')
 let session = null
+let authorized = false
+let checkingSession = null
+
+// Always verify against the server, never a cached page or browser preference.
+const verifySession = () => {
+  if (checkingSession) return checkingSession
+  checkingSession = (async () => {
+    try {
+      const result = await fetch('/api/page?view=session', {
+        credentials: 'same-origin', cache: 'no-store'
+      })
+      authorized = result.status === 204
+    } catch {
+      authorized = false
+    }
+    if (!authorized) {
+      root.style.display = 'none'
+      location.replace('/login' + location.hash)
+    }
+    return authorized
+  })().finally(() => { checkingSession = null })
+  return checkingSession
+}
 
 const swap = async (kind, fn) => {
   if (calm.matches || !document.startViewTransition || !root.firstChild || document.hidden) return fn()
@@ -34,6 +57,7 @@ const join = async (id, key) => {
 }
 
 const route = async () => {
+  if (!await verifySession()) return
   await Promise.all([ready(), prepare()])
   const [page, id, image] = location.hash.replace(/^#\/?/, '').split('/')
   if (session && page === 'b' && session.id === id) return session.look(image)
@@ -55,7 +79,12 @@ const route = async () => {
 }
 
 addEventListener('hashchange', route)
+addEventListener('pageshow', event => { if (event.persisted) void verifySession() })
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) void verifySession()
+})
 route().then(async () => {
+  if (!authorized) return
   const used = new Set()
   for (const b of await boards.all()) for (const i of b.items) {
     used.add(i.src?.replace('asset:', ''))
