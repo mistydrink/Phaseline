@@ -1,22 +1,50 @@
 import { prefs } from './store.js'
+import { body } from './render.js'
+import { editorShell } from './shell.js'
+import { tools, button } from './panels.js'
+import { barPanel, sharePanel, phasePanel, tabsPanel, zoomPanel } from './views.js'
 
-const plan = `<path class="march" d="M150 285C215 285 250 265 300 225" pathLength="1"/><path class="tip" d="M289 215l28-5-9 27z"/><g class="unit"><path d="M-16-10h32v20h-32zl32 20m0-20l-32 20"/></g><path class="foe" d="M350 185l15 15-15 15-15-15z"/>`
-const cells = (x, y, cols, rows, size, gap) => Array.from({ length: cols * rows }, (_, i) => `<rect x="${x + i % cols * (size + gap)}" y="${y + Math.floor(i / cols) * (size + gap)}" width="${size}" height="${size}" rx="3"/>`).join('')
-const map = (x, y, w, h) => `<image href="assets/map.jpg" x="${x}" y="${y}" width="${w}" height="${h}" preserveAspectRatio="xMidYMid slice"/>`
+const phases = ['Phase 1', 'Phase 2', 'Phase 3'].map(name => ({ name }))
 
-const miro = `<svg viewBox="0 0 560 350" aria-hidden="true"><defs><pattern id="dots" width="16" height="16" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1" fill="#34383c"/></pattern></defs><rect width="560" height="350" fill="#000"/><rect width="560" height="350" fill="url(#dots)"/>${map(64, 54, 150, 88)}${map(438, 196, 104, 62)}<g transform="translate(92 84) scale(.7)">${map(112, 100, 346, 204)}${plan}</g><rect class="note" x="330" y="62" width="62" height="62"/><g class="bar"><rect x="12" y="76" width="30" height="196" rx="7"/><rect x="12" y="12" width="120" height="28" rx="7"/><rect x="420" y="12" width="128" height="28" rx="7"/><rect x="180" y="310" width="200" height="28" rx="7"/></g><g class="cell">${cells(19, 84, 1, 8, 16, 7)}<rect x="188" y="317" width="56" height="14" rx="4"/><rect x="252" y="317" width="56" height="14" rx="4"/><rect x="316" y="317" width="56" height="14" rx="4"/></g></svg>`
-const strat = `<svg viewBox="0 0 560 350" aria-hidden="true"><rect width="560" height="350" fill="#000"/>${map(112, 62, 346, 226)}${plan}<g class="side"><path d="M0 0h560v28H0zM0 28h112v322H0zM458 28h102v322H458z"/></g><g class="cell">${cells(10, 66, 4, 4, 19, 5)}<rect x="10" y="10" width="36" height="8" rx="3"/><rect x="54" y="10" width="36" height="8" rx="3"/><rect x="470" y="42" width="78" height="48" rx="4"/><rect x="470" y="100" width="78" height="48" rx="4"/><rect x="470" y="158" width="78" height="48" rx="4"/><rect x="10" y="322" width="92" height="18" rx="4"/></g><g>${['#fff', '#ff5a5a', '#80e0ff', '#aaffaa', '#ffd23f'].map((c, n) => `<rect x="${10 + n * 19}" y="40" width="15" height="15" rx="3" fill="${c}"/>`).join('')}</g><rect x="470" y="42" width="78" height="48" rx="4" fill="none" stroke="#ffd23f" stroke-width="2"/></svg>`
+const map = phase => {
+  const draw = (type, pts, style) => body({ type, color:'#fff', w:2, ...style }, pts, { grow:1 })
+  const unit = (x, y, aff = 'friend') => draw('sym', [[x,y]], { size:.76, aff, ech:'company', unit:'inf' })
+  return `<svg viewBox="0 0 1000 600" class="terrain">
+    <image href="assets/map.jpg" width="1000" height="600" preserveAspectRatio="xMidYMid slice"/>
+    ${draw('line',[[300,24],[335,300],[275,570]])}
+    ${unit(190 + phase*72,202)}${unit(415,470)}${unit(710,145,'hostile')}${unit(670,375,'hostile')}
+    ${draw('ellipse',[[434,195],[610,371]],{fill:0})}
+    ${draw('arrow',[[100,460],[262,346],[434,306]],{head:32,w:7,color:'var(--accent)'})}
+    <g class="dot" stroke-width="3"><circle cx="100" cy="460" r="7"/><circle cx="434" cy="306" r="7"/></g>
+  </svg>`
+}
+
+const preview = (node, mode) => {
+  const strat = mode === 'strat'
+  const state = { strat, title:'RECCE FTX', images:[{id:'map',label:'Map'}], past:1 }
+  node.innerHTML = editorShell({ chat:'', presenter:'' })
+  const fill = (selector, html) => { node.querySelector(selector).innerHTML = html }
+  fill('.stage', `<div class="board">${map(1)}</div>`)
+  fill('.bar',barPanel(state))
+  fill('.share',sharePanel(state))
+  fill('.tools',tools.filter(([id]) => id !== 'crop').map(([id,name]) => button('tool:'+id,name,id,{on:id === 'select'})).join(''))
+  fill('.zoom',zoomPanel())
+  node.querySelector('.pct').textContent = strat ? '125%' : '85%'
+  fill('.tabs',tabsPanel(['phases','order','chat','image','layers'],'phases',0))
+  fill('.phases',phasePanel(phases,{}))
+  node.querySelectorAll('.slide')[1].classList.add('on')
+  if (strat) node.querySelectorAll('.slide canvas').forEach((c,n) => { c.outerHTML = map(n) })
+}
 
 export const start = (root, next) => {
   root.innerHTML = `<main class="start"><h1>What do you primarily use?</h1><div class="choices">
-    <button type="button" class="choice" data-ui="miro"><span class="shot">${miro}</span><strong>Miro</strong></button>
-    <button type="button" class="choice" data-ui="strat"><span class="shot">${strat}</span><strong>StratSketch</strong></button>
+    ${['miro','strat'].map(mode => `<div class="choice"><div class="shot" inert aria-hidden="true"><div class="editor ${mode}"></div></div><button type="button" data-ui="${mode}">${mode === 'miro' ? 'Miro' : 'StratSketch'}</button></div>`).join('')}
   </div></main>`
+  for (const b of root.querySelectorAll('[data-ui]')) preview(b.parentNode.querySelector('.editor'), b.dataset.ui)
   root.onclick = e => {
     const b = e.target.closest('[data-ui]')
     if (!b) return
     prefs.ui = b.dataset.ui
-    b.classList.add('chosen')
     next()
   }
 }
