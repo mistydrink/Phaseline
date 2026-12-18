@@ -96,3 +96,10 @@ export const recognize = pts => {
   if (fill < 0.6) return null
   return { type: fill > 0.88 ? 'rect' : 'ellipse', pts: [[b.x, b.y], [b.x + b.w, b.y + b.h]] }
 }
+
+const coarse = matchMedia('(pointer: coarse)')
+export const grab = z => (coarse.matches ? 22 : 14) / z
+
+export const knobs = (type, pts) => type === 'poly'
+  ? pts.map((p, n) => ({ n, p, kind: 'point' }))
+  : pts.map((p, n) => ({ n, p, kind: n === 1 ? 'bend' : n ? (['arrow', 'axis'].includes(type) ? 'head' : 'end') : 'start' }))
