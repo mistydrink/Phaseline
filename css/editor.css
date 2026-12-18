@@ -15,96 +15,79 @@
 .board[data-tool=hand] { cursor: grab }
 .board[data-tool=text] { cursor: text }
 .board[data-tool=select] g[data-id]:not(.fixed) { cursor: move }
-.board .frame { fill: none; stroke: #2d8cff; pointer-events: none }
+.board .frame { fill: none; stroke: var(--accent); pointer-events: none }
 .board .theirs { fill: none; pointer-events: none }
-.board .dot { fill: #fff; stroke: #2d8cff }
-.board .marquee { fill: rgb(45 140 255 / .16); stroke: #2d8cff }
+.board .dot { fill: #fff; stroke: var(--accent) }
+.board .marquee { fill: rgb(255 210 63 / .12); stroke: var(--accent) }
 .draft { pointer-events: none }
 .items .drift { transition: transform .07s linear }
 .in { transform-box: fill-box; transform-origin: center }
-.pop .in { animation: pop .3s cubic-bezier(.3, 1.6, .5, 1) }
+.pop .in { animation: pop .2s cubic-bezier(.3, 1.6, .5, 1) }
 .gone .in { opacity: 0; transform: scale(.8); transition: .14s }
-.shake .in { animation: shake .3s }
+.shake .in { animation: shake .2s }
 .trails { transition: opacity .45s }
 .trails.fade { opacity: 0 }
-@keyframes pop { from { opacity: 0; transform: scale(.55) } }
+@keyframes pop { from { opacity: 0; transform: scale(.96) } }
 @keyframes shake { 25% { transform: translateX(-4px) } 60% { transform: translateX(3px) } 85% { transform: translateX(-1px) } }
 .peers { position: absolute; inset: 0; overflow: hidden; pointer-events: none }
 .peer { position: absolute; top: 0; left: 0; animation: fade .2s }
 .peer.slide { transition: transform .08s linear }
 .peer span { position: absolute; top: 18px; left: 12px; padding: 1px 8px; border-radius: 6px; background: var(--c); color: #000; font-size: 13px; font-weight: 600; white-space: nowrap }
 .edit input,
-.edit textarea { position: absolute; border: 2px solid #2d8cff; background: #fff; color: #111; resize: none; user-select: text }
+.edit textarea { position: absolute; border: 2px solid var(--accent); background: #fff; color: #111; resize: none; user-select: text }
 .ping circle { fill: none; stroke-width: 4 }
 .ping circle:nth-child(-n+2) { animation: ping 1.2s var(--out) both; transform-origin: center; transform-box: fill-box }
-.ping circle:nth-child(2) { animation-delay: .3s }
-.ping circle:last-child { animation: fade .4s 1.3s reverse both }
+.ping circle:nth-child(2) { animation-delay: .2s }
+.ping circle:last-child { animation: fade .4s 1.2s reverse both }
 @keyframes ping { from { transform: scale(.1); opacity: 1 } to { transform: scale(1); opacity: 0 } }
 .landing { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none }
 .landing button { min-height: 48px; padding: 0 22px; pointer-events: auto }
-.tools { position: relative }
-.tools .mark { position: absolute; top: 0; left: 0; z-index: 0; border-radius: 7px; background: var(--accent); pointer-events: none }
-.editor .tools button.on,
-.editor .tools button.on:hover { position: relative; z-index: 1; background: none; color: var(--on) }
-.swatches { display: flex; flex-wrap: wrap; gap: 6px }
-.swatch { position: relative; width: 30px; height: 30px; min-height: 0; padding: 0; border-radius: 7px; background: var(--c); box-shadow: inset 0 0 0 1px rgb(150 150 150 / .45) }
-.swatch:hover,
-.swatch.on { background: var(--c) }
-.swatch:hover { transform: scale(1.1) }
-.swatch.on { outline: 2px solid var(--accent); outline-offset: 2px }
-.swatch.custom { display: grid; place-items: center; background: var(--raise); cursor: pointer }
-.swatch.custom input { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; opacity: 0; cursor: pointer }
-.swatch.custom:focus-within { outline: 2px solid var(--accent); outline-offset: 2px }
-.range { display: grid; grid-template-columns: 78px minmax(70px, 1fr) 42px; align-items: center; gap: 8px; min-height: 30px }
-.range input { width: 100%; padding: 0; border: 0; accent-color: var(--accent) }
-.range output { text-align: right; font-variant-numeric: tabular-nums }
-.palette { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px }
-.palette button { min-height: 46px; padding: 0; background: none }
-.palette button:hover { background: var(--raise) }
-.palette button.on { background: var(--raise); box-shadow: inset 0 0 0 2px var(--accent) }
-.graphics { display: grid; grid-template-columns: 1fr 1fr; gap: 6px }
-.graphics button { flex-direction: column; gap: 2px; min-height: 78px; padding: 8px 4px; font-size: 13px }
-.locks { display: flex; gap: 6px }
-.locks button { flex: 1; padding: 0 8px }
-.order { display: grid; gap: 18px }
-.order section { display: grid; gap: 8px }
-.order h3 { font-size: 14px; font-weight: 600 }
-.task { display: grid; gap: 6px; padding: 8px; border-radius: 9px; background: var(--raise); transition: box-shadow .2s }
-.task.on { box-shadow: 0 0 0 2px var(--accent) }
-.taskbar { display: flex; justify-content: space-between; gap: 8px }
-.taskbar .jump { padding: 0 8px; background: none; font-weight: 600; text-decoration: underline; text-underline-offset: 4px; overflow: hidden; text-overflow: ellipsis }
-.taskbar .pin { padding: 0 8px; background: none; color: var(--soft) }
-.taskbar .pin.set { color: var(--text); font-weight: 600 }
-.taskbar button:hover { background: var(--line) }
 .title { min-width: 60px; border-color: transparent; background: none; font-weight: 600; text-overflow: ellipsis }
 .faces { display: flex; padding: 0 6px 0 8px }
-.faces span { display: grid; place-items: center; width: 28px; height: 28px; margin-left: -6px; border: 2px solid var(--panel); border-radius: 50%; background: var(--c); color: #000; font-size: 13px; font-weight: 700; animation: pop .3s cubic-bezier(.3, 1.6, .5, 1) }
+.faces span { display: grid; place-items: center; width: 28px; height: 28px; margin-left: -6px; border: 2px solid var(--panel); border-radius: 50%; background: var(--c); color: #000; font-size: 13px; font-weight: 600; animation: pop .2s cubic-bezier(.3, 1.6, .5, 1) }
 .faces .more { background: var(--line); color: var(--text) }
-.faces.connecting::after { content: ""; width: 10px; height: 10px; margin: 9px 6px; border-radius: 50%; background: #ff9f43; animation: blink 1s infinite alternate }
+.faces.connecting::after { content: ""; width: 10px; height: 10px; margin: 9px 6px; border-radius: 50%; background: var(--soft); animation: blink 1s infinite alternate }
 @keyframes blink { to { opacity: .25 } }
-.unread::after { content: ""; position: absolute; top: 6px; right: 6px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent) }
+.unread::after { content: ""; position: absolute; top: 6px; right: 6px; width: 8px; height: 8px; border-radius: 50%; background: var(--text) }
 .unread { position: relative }
-.chat { display: flex; flex-direction: column; gap: 8px; min-height: 0 }
-.chat ol { display: grid; align-content: start; gap: 4px; flex: 1; min-height: 0; overflow: auto; overflow-wrap: anywhere }
-.chat li { animation: rise .2s var(--out) }
-.chat b { color: var(--c); font-weight: 600 }
-.chat input { width: 100% }
-.menu { position: absolute; z-index: 12; display: grid; min-width: 220px; padding: 6px; border-radius: 11px; background: var(--panel); box-shadow: 0 10px 40px #000, 0 0 0 1px var(--line); animation: arrive .13s var(--out) }
-.menu.out { opacity: 0; transition: opacity .08s }
-.menu button { justify-content: space-between; gap: 24px; min-height: 34px; background: none; text-align: left }
-.menu button:hover:not(:disabled) { background: var(--raise) }
-.menu kbd { color: var(--soft); font: inherit; font-size: 12px }
-.menu hr { width: 100%; height: 1px; margin: 5px 0; border: 0; background: var(--line) }
-.invite { position: absolute; top: 72px; left: 50%; z-index: 8; display: flex; align-items: center; gap: 12px; padding: 6px 6px 6px 16px; border-radius: 12px; background: var(--panel); box-shadow: 0 8px 30px #000, 0 0 0 1px var(--line); transform: translateX(-50%); animation: drop .3s var(--out) }
+.invite { position: absolute; top: 72px; left: 50%; z-index: 8; display: flex; align-items: center; gap: 12px; padding: 6px 6px 6px 16px; border-radius: 12px; background: var(--panel); box-shadow: 0 8px 30px #000, 0 0 0 1px var(--line); transform: translateX(-50%); animation: drop .2s var(--out) }
 @keyframes drop { from { opacity: 0; transform: translate(-50%, -14px) } }
-.presenter { position: absolute; left: 50%; bottom: 24px; z-index: 9; display: flex; align-items: center; gap: 6px; padding: 6px; border-radius: 12px; background: var(--panel); box-shadow: 0 6px 24px #000, 0 0 0 1px var(--line); transform: translateX(-50%); opacity: .25; transition: opacity .2s }
-.presenter:hover,
-.presenter:focus-within { opacity: 1 }
-.presenter strong { min-width: 90px; text-align: center }
-.editor.present { display: block }
-.present .stage { position: absolute; inset: 0 }
-.present > :not(.stage, .presenter, .toast, .invite),
-.present .zoom { display: none !important }
 .toast { position: absolute; left: 50%; bottom: 84px; z-index: 10; padding: 10px 16px; border-radius: 9px; background: var(--raise); box-shadow: 0 0 0 1px var(--line); transform: translate(-50%, 10px); opacity: 0; pointer-events: none; transition: .2s var(--out) }
 .toast.on { opacity: 1; transform: translate(-50%, 0) }
 .pct { min-width: 58px; font-variant-numeric: tabular-nums }
+
+.editor { --rail: clamp(236px,19vw,276px); --bar: max(54px,calc(var(--hit) + 10px)); font-size: .875rem }
+.bar,.share,.zoom,.tools,.phasebar,.meta,.tabs > div,.link,summary { display: flex; align-items: center; gap: 3px }
+.bar,.share,.zoom,.dock,.rail,.ctx { background: var(--panel); z-index: 2 }
+.bar { z-index: 6 }
+.editor :is(.bar,.share,.zoom,.tools,.phases,.tabs,.layers,.layer-list,.presenter) button,.link,summary { padding: 0 8px; min-height: var(--hit); min-width: var(--hit); background: none; color: #d8dbde; text-decoration: none; cursor: pointer }
+.editor button:has(>svg:only-child) { padding: 0; width: var(--hit); flex: none }
+.editor .slide.on .thumb { background: var(--raise); color: var(--text) }
+.editor :is(.bar,.share,.zoom,.phases,.tabs,.layers,.layer-list,.presenter) button.on { background: var(--raise); color: var(--text) }
+.editor .title { width: auto; max-width: 18vw; padding: 4px 6px }
+.sep { height: 20px; width: 1px; background: var(--line); margin: 0 5px }
+.board-menu { position: relative }
+summary { list-style: none; border-radius: 6px }
+summary::-webkit-details-marker { display: none }
+.board-menu > div { position: absolute; top: calc(100% + 12px); left: 0; width: 196px; display: grid; padding: 6px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); animation: arrive .16s var(--out) }
+.board-menu :is(button,a) { justify-content: start; gap: 10px; border-radius: 6px }
+.tools { position: relative; flex-direction: column; overflow: auto; max-height: 100%; scrollbar-width: none; padding: 5px; gap: 2px }
+.tools button { flex: none; position: relative }
+.tools .mark { position: absolute; top: 0; left: 0; border-radius: 7px; background: var(--line); pointer-events: none }
+.tools:has(.mark) button.on { background: transparent }
+.zoom { position: absolute; border: 1px solid var(--line); padding: 4px; border-radius: 12px; box-shadow: var(--shadow) }
+.zoom .pct { min-width: 54px }
+.rail { display: flex; flex-direction: column; min-height: 0 }
+.rail :is(.plan,.adjust,.layers,.chat),.ctx { min-height: 0; overflow: auto; padding: 14px; scrollbar-width: thin }
+.ctx,.adjust { display: grid; align-content: start; gap: 12px }
+.tabs > div { justify-content: space-between; border-bottom: 1px solid var(--line); padding: 6px }
+.tabs button { position: relative; flex: 1 }
+.tabs button span { display: none }
+.count { position: absolute; top: 0; right: 0; border-radius: 9px; background: var(--text); color: var(--bg); padding: 0 4px; font-size: .6875rem; line-height: 16px }
+.phases,.list { min-width: 0; min-height: 0; scrollbar-width: thin }
+.slide { min-width: 0; position: relative }
+.slide span,.slide p,.layer span,.jump span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.playing .slide.on::after { content: ""; position: absolute; bottom: 0; left: 0; height: 2px; width: 100%; background: var(--text); transform-origin: left; transform: scaleX(var(--run,0)); pointer-events: none }
+@media (hover:hover) and (pointer:fine) {
+  .editor :is(.bar,.share,.zoom,.tools,.phases,.tabs,.layers,.layer-list,.presenter) button:hover:not(:disabled),.link:hover,summary:hover { background: var(--line); color: var(--text) }
+}
