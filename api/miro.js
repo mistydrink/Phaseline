@@ -1,3 +1,4 @@
+import { denied } from './_access.js'
 import { address, allow, digest, ready, redis } from './_store.js'
 
 const base = 'https://api.miro.com/v2/boards/'
@@ -69,6 +70,8 @@ const image = async (board, id, auth) => {
 }
 
 export async function GET(request) {
+  const block = await denied(request)
+  if (block) return block
   if (request.method !== 'GET') return send({ error: 'method' }, 405)
   const query = new URL(request.url).searchParams
   const auth = request.headers.get('authorization') || ''
