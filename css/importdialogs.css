@@ -1,0 +1,25 @@
+.dialog.importer { width: min(420px, calc(100vw - 32px)) }
+.miroin { display: grid; gap: 14px }
+.miroin .slot { display: grid; gap: 6px }
+.miroin .slot span { color: var(--soft); font-size: 13px; font-weight: 500 }
+.miroin input { min-height: 40px; width: 100% }
+.miroin input:focus-visible { outline: none; border-color: var(--text) }
+.miroin input[aria-invalid] { border-color: #6b7075 }
+.miroin input[readonly] { color: var(--soft) }
+.miroin .bad { color: var(--text); font-size: 13px; font-style: normal }
+.miroin .bad:empty { display: none }
+.miroin .links { display: flex; flex-wrap: wrap; gap: 4px 18px }
+.miroin .links a { display: inline-flex; align-items: center; min-height: var(--hit); color: var(--soft); font-size: 13px; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; transition: color .14s }
+.miroin .state { min-height: 20px; color: var(--text); font-variant-numeric: tabular-nums; animation: fade .18s var(--out) }
+.miroin .state:empty { display: none }
+.miroin.done .state { color: var(--text) }
+.miroin.done .links,
+.miroin.done .slot { display: none }
+.miroin .go { min-height: 44px }
+@media (pointer: coarse) {
+  .miroin input,
+  .miroin .links a { min-height: 44px }
+}
+@media (hover: hover) and (pointer: fine) {
+  .miroin .links a:hover { color: var(--text); text-decoration-color: currentColor }
+}
