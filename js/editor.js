@@ -8,15 +8,19 @@ import { bounds } from './render.js'
 import { box } from './geometry.js'
 import { add as addAsset, blobOf, encode, decode } from './assets.js'
 import { thumb } from './export.js'
-import { tools, button, colors, toolPanel, selectPanel, orderPanel, menuPanel, imagePanel, layerPanel, chatPanel } from './panels.js'
+import { ui, tools, button, colors, toolPanel, selectPanel, orderPanel, menuPanel, imagePanel, layerPanel, chatPanel, barPanel, sharePanel, phasePanel, tabsPanel, usersPanel, zoomPanel, presenterPanel, panes } from './panels.js'
 import { historyDialog, exportDialog, shareDialog } from './dialogs.js'
+import { enter, leave, fade, shift, later } from './motion.js'
 
-const shells = {
-  strat: `<header class="bar"></header>
-    <aside class="left"><div class="paint"></div><div class="tools"></div><h2 class="name"></h2><div class="ctx"></div><h2>Chat</h2><div class="chat">${chatPanel()}</div></aside>
-    <main class="stage"><div class="zoom"></div></main>
-    <aside class="right"><div class="users"></div><div class="tabs"></div><div class="phases"></div><div class="plan"></div><div class="adjust"></div><ul class="layers"></ul></aside>`,
-  miro: `<main class="stage"></main><header class="bar"></header><div class="share"></div><div class="tools"></div><div class="ctx"></div><div class="phases"></div><div class="zoom"></div><aside class="drawer"><div class="tabs"></div><div class="plan"></div><div class="chat">${chatPanel()}</div></aside>`
+export { prepare } from './panels.js'
+
+const base = () => `<main class="stage"></main><header class="bar"></header><div class="share"></div><nav class="dock"><div class="tools"></div><div class="paint"></div><h2 class="name"></h2></nav><div class="ctx empty"></div><div class="zoom"></div><aside class="rail"><div class="users"></div><div class="tabs"></div><div class="phases"></div><div class="plan" hidden></div><div class="chat" hidden>${chatPanel()}</div><div class="adjust" hidden></div><ul class="layers" hidden></ul></aside>`
+const needs = [['stage', 'main'], ['bar', 'header'], ['share'], ['tools'], ['paint'], ['name', 'h2'], ['ctx'], ['zoom'], ['users'], ['tabs'], ['phases'], ['plan'], ['chat'], ['adjust'], ['layers', 'ul'], ['invite'], ['presenter'], ['toast'], ['file', 'input']]
+const shellOf = () => {
+  const s = ui.shell
+  const made = [s.editorShell, s.editor, s.shell, s.default].find(Boolean)
+  const html = typeof made === 'function' ? made({ chat: chatPanel(), presenter: presenterPanel() }) : made
+  return typeof html === 'string' && html.includes('stage') ? html : base()
 }
 
 let clip = null
@@ -27,7 +31,7 @@ export const editor = (root, saved, image) => {
   const frame = document.createElement('div')
   root.replaceChildren(frame)
   let mode
-  let tab = 'slides'
+  let tab = 'phases'
   let drawer = ''
   let wanted = 'image'
   let talk = []
@@ -42,6 +46,29 @@ export const editor = (root, saved, image) => {
   const first = () => doc.items.find(i => i.type === 'image')
   const here = () => ({ ph: board.phase, on: board.focus })
   const presenting = () => frame.classList.contains('present')
+  const pane = () => mode === 'strat' ? tab : drawer
+
+  const clear = () => {
+    const pad = [0, 0, 0, 0]
+    if (presenting() || !board.el.isConnected) return pad
+    const s = board.el.getBoundingClientRect()
+    if (!s.width || !s.height) return pad
+    for (const n of $$('.bar, .rail, .dock, .drawer')) {
+      if (n.hidden || n.contains(board.el)) continue
+      const r = n.getBoundingClientRect()
+      const x = Math.min(r.right, s.right) - Math.max(r.left, s.left)
+      const y = Math.min(r.bottom, s.bottom) - Math.max(r.top, s.top)
+      if (x <= 0 || y <= 0) continue
+      if (y >= s.height * 0.85 && x < s.width * 0.5) {
+        if (r.left + r.width / 2 < s.left + s.width / 2) pad[3] = Math.max(pad[3], r.right - s.left)
+        else pad[1] = Math.max(pad[1], s.right - r.left)
+      } else if (x >= s.width * 0.85 && y < s.height * 0.5) {
+        if (r.top + r.height / 2 < s.top + s.height / 2) pad[0] = Math.max(pad[0], r.bottom - s.top)
+        else pad[2] = Math.max(pad[2], s.bottom - r.top)
+      }
+    }
+    return pad
+  }
 
   const board = new Board(doc, {
     select: () => {
@@ -58,7 +85,8 @@ export const editor = (root, saved, image) => {
     ping: (p, color) => session.live?.say({ t: 'ping', x: p[0], y: p[1], color, ...here() }),
     run: t => frame.style.setProperty('--run', t),
     presenting,
-    inset: () => presenting() ? [0, 0, 0, 0] : mode === 'strat' ? [28, 28, 28, 28] : narrow.matches ? [124, 12, 124, 12] : [76, 30 + (drawer ? 370 : 0), 84, 84]
+    clear,
+    inset: () => presenting() ? [0, 0, 0, 0] : mode === 'strat' ? [28, 28, 28, 28] : narrow.matches ? [124, 12, 124, 12] : [76, 30, 84, 84]
   })
 
   const toast = text => {
@@ -92,27 +120,49 @@ export const editor = (root, saved, image) => {
     return board.style.color
   }
 
+  let going = null
+  const strip = (html, picked) => {
+    const ctx = $('.ctx')
+    const none = !html.trim()
+    const shown = !ctx.classList.contains('empty')
+    if (none && shown) {
+      if (going) return
+      going = leave(ctx, 120, () => {
+        going = null
+        fill('.ctx', '')
+        ctx.classList.remove('picked')
+        ctx.classList.add('empty')
+        ctx.hidden = true
+        panels()
+      })
+      return
+    }
+    if (going && !none) {
+      going.stop()
+      going = null
+    }
+    if (going) return
+    fill('.ctx', html)
+    ctx.classList.toggle('picked', picked)
+    ctx.classList.toggle('empty', none)
+    ctx.hidden = none
+    if (!shown && !none) {
+      follow()
+      enter(ctx, 180)
+    }
+  }
+
   const panels = () => {
     if (!mode) return
-    const strat = mode === 'strat'
-    const list = tools.filter(([id]) => id !== 'crop' && (!strat || id !== 'image') && (!doc.locked || ['select', 'hand', 'ping'].includes(id)))
-    if (fill('.tools', `<i class="mark"></i>${list.map(([id, name, key]) => button(`tool:${id}`, name, id, { key, on: board.tool === id })).join('')}`)) slide()
+    const list = tools.filter(([id]) => id !== 'crop' && (!doc.locked || ['select', 'hand', 'ping'].includes(id)))
+    if (fill('.tools', `<i class="mark"></i>${list.map(([id, name, key]) => button(`tool:${id}`, name, id, { key, on: board.tool === id })).join('')}`)) markAt = null
+    slide()
     const picked = board.sel.size > 0
-    const html = picked ? selectPanel(board) : doc.locked ? '' : toolPanel(board)
-    const was = $('.ctx').className
-    fill('.ctx', html)
-    $('.ctx').classList.toggle('picked', picked)
-    $('.ctx').classList.toggle('empty', !html.trim())
-    if (was.includes('empty') && html.trim()) {
-      $('.ctx').classList.remove('arrive')
-      void $('.ctx').offsetWidth
-      $('.ctx').classList.add('arrive')
-    }
-    if (strat) {
-      fill('.paint', doc.locked ? '' : colors(target()))
-      $('.name').textContent = picked ? 'Selection' : tools.find(t => t[0] === board.tool)[1]
-      if (tab === 'layers') fill('.layers', layerPanel(board))
-    }
+    strip(picked ? selectPanel(board) : doc.locked ? '' : toolPanel(board), picked)
+    fill('.paint', doc.locked ? '' : colors(target()))
+    const name = $('.name')
+    if (name) name.textContent = picked ? 'Selection' : tools.find(t => t[0] === board.tool)[1]
+    if (mode === 'strat' && tab === 'layers') fill('.layers', layerPanel(board))
     follow()
   }
 
@@ -121,40 +171,25 @@ export const editor = (root, saved, image) => {
     const mark = $('.tools .mark')
     const on = $('.tools .on')
     if (!mark) return
-    if (!on) {
+    if (!on || !on.offsetParent) {
       mark.style.opacity = 0
       markAt = null
       return
     }
+    mark.style.opacity = ''
     const to = `translate(${on.offsetLeft}px,${on.offsetTop}px)`
     Object.assign(mark.style, { width: `${on.offsetWidth}px`, height: `${on.offsetHeight}px`, transform: to })
     if (markAt && markAt !== to) mark.animate([{ transform: markAt }, { transform: to }], { duration: 180, easing: 'cubic-bezier(.2,.8,.2,1)' })
     markAt = to
   }
 
-  const crowd = () => {
-    const live = session.live
-    if (!live) return ''
-    const list = live.people.length ? live.people : []
-    return `<div class="faces ${live.state}">${list.slice(0, 5).map(p => `<span style="--c:${p.color}" title="${esc(p.name)}">${esc(p.name[0] || '?')}</span>`).join('')}${list.length > 5 ? `<span class="more">+${list.length - 5}</span>` : ''}</div>`
-  }
-
   const bar = () => {
     const b = doc.board
     const strat = mode === 'strat'
-    const off = doc.locked ? 'readonly' : ''
-    const name = `<input class="title" data-title="1" aria-label="Board name" value="${esc(b.title)}" maxlength="80" size="${Math.max(8, Math.min(26, b.title.length))}" ${off}>`
-    const steps = doc.locked ? '' : button('undo', 'Undo', 'undo', { key: 'Ctrl+Z', off: !doc.past.length }) + button('redo', 'Redo', 'redo', { key: 'Ctrl+Y', off: !doc.future.length }) + '<i></i>'
-    const star = button('star', 'Star', 'star', { on: b.star, cls: 'star' })
-    const work = button('history', 'History', 'history', { text: strat }) + button('export', 'Export', 'download', { text: strat })
-    const go = button('share', 'Share', 'share', { text: true, cls: strat ? 'primary' : '' })
-    if (strat) {
-      const images = doc.items.filter(i => i.type === 'image')
-      fill('.bar', `<a href="#/boards" class="link">${icon('back')}<span>Home</span></a>${button('whole', 'Whiteboard', 'board', { text: true })}${work}${button('present', 'Present', 'play', { text: true })}<i></i>${steps}${star}${name}${images.length ? `<select class="which" data-which aria-label="Image">${images.map((i, n) => `<option value="${i.id}" ${i.id === board.focus ? 'selected' : ''}>${esc(i.label || `Image ${n + 1}`)}</option>`).join('')}</select>` : ''}${doc.locked ? '' : button('tool:image', 'Add image', 'plus')}<b></b>${crowd()}${go}`)
-    } else {
-      fill('.bar', `<a href="#/boards" class="link" aria-label="Boards">${icon('back')}</a>${name}${star}${steps ? `<i></i>${steps.slice(0, -7)}` : ''}`)
-      fill('.share', `${crowd()}${work}${button('drawer:order', 'Order', 'order', { on: drawer === 'order' })}${button('drawer:chat', 'Chat', 'chat', { on: drawer === 'chat', cls: unread ? 'unread' : '' })}${go}${button('present', 'Present', 'present', { text: true, cls: 'primary' })}`)
-    }
+    const images = doc.items.filter(i => i.type === 'image')
+    const state = { strat, locked: doc.locked, title: b.title, star: b.star, past: doc.past.length, future: doc.future.length, images, focus: board.focus, live: session.live, pane: pane(), unread }
+    fill('.bar', barPanel(state))
+    fill('.share', sharePanel(state))
   }
 
   const refresh = () => {
@@ -162,90 +197,138 @@ export const editor = (root, saved, image) => {
     const b = doc.board
     const at = board.phase
     const strat = mode === 'strat'
-    bar()
     const on = !!board.playing
-    const play = button('play', on ? 'Pause' : 'Play', on ? 'pause' : 'play', { text: !strat, off: b.phases.length < 2 })
-    const add = doc.locked ? '' : button('addphase', 'Add', 'plus')
+    const open = pane()
+    bar()
     frame.classList.toggle('playing', on)
-    if (strat) {
-      const people = session.live?.people || []
-      fill('.users', `<h2>Users (${Math.max(1, people.length)})</h2><ul>${people.length ? people.map(p => `<li style="--c:${p.color}">${esc(p.name)}</li>`).join('') : '<li>You</li>'}</ul>`)
-      fill('.tabs', `${['slides', 'order', 'image', 'layers'].map(t => `<button type="button" data-act="tab:${t}" class="${tab === t ? 'on' : ''}" aria-pressed="${tab === t}">${t[0].toUpperCase() + t.slice(1)}</button>`).join('')}`)
-      for (const [name, sel] of [['slides', '.phases'], ['order', '.plan'], ['image', '.adjust'], ['layers', '.layers']]) $(sel).hidden = tab !== name
-      if (tab === 'slides') {
-        const fresh = fill('.phases', `<div class="row">${button('play', 'Play', 'play', { off: b.phases.length < 2 })}${add}</div>${b.phases.map((p, n) => `<div class="slide"><button type="button" class="thumb" data-act="go:${n}" aria-label="${esc(p.name)}"><canvas width="320" height="200"></canvas></button><div><input data-title="p${n}" aria-label="Slide name" value="${esc(p.name)}" maxlength="40" ${doc.locked ? 'readonly' : ''}>${b.phases.length > 1 && !doc.locked ? button(`drop:${n}`, 'Delete slide', 'close') : ''}</div></div>`).join('')}`)
-        if (fresh) shots(true)
-        $$('.slide').forEach((s, n) => {
-          s.classList.toggle('on', n === at)
-          s.firstChild.setAttribute('aria-pressed', n === at)
-        })
-        $('.phases [data-act=play]').innerHTML = icon(on ? 'pause' : 'play')
-      }
-      if (tab === 'image') fill('.adjust', board.focus ? imagePanel(doc.item(board.focus), doc.locked) : '')
-    } else {
-      fill('.phases', `${play}<i></i>${b.phases.map((p, n) => `<button type="button" data-act="jump:${n}" class="${n === at ? 'on' : ''}" aria-pressed="${n === at}">${esc(p.name)}</button>`).join('')}${add}`)
-      frame.classList.toggle('opened', !!drawer)
-      fill('.tabs', ['order', 'chat'].map(t => `<button type="button" data-act="drawer:${t}" class="${drawer === t ? 'on' : ''}" aria-pressed="${drawer === t}">${t[0].toUpperCase() + t.slice(1)}</button>`).join(''))
-      $('.plan').hidden = drawer === 'chat'
-      $('.chat').hidden = drawer !== 'chat'
+    frame.classList.toggle('opened', !strat && !!drawer)
+    frame.dataset.pane = open
+    fill('.users', usersPanel(session.live?.people || []))
+    fill('.tabs', tabsPanel(strat ? panes.strat : panes.miro, open, unread))
+    if (fill('.phases', phasePanel(b.phases, { locked: doc.locked }))) watch()
+    for (const p of $$('.phases [data-act=play], .presenter [data-act=play]')) {
+      p.innerHTML = icon(on ? 'pause' : 'play')
+      p.setAttribute('aria-label', on ? 'Pause' : 'Play')
     }
-    if (strat ? tab === 'order' : drawer === 'order') fill('.plan', orderPanel(board, at, doc.locked))
+    $$('.phases [data-phase]').forEach(s => {
+      const n = Number(s.dataset.phase)
+      s.classList.toggle('on', n === at)
+      s.querySelector('[data-act^="go:"]')?.setAttribute('aria-pressed', n === at)
+    })
+    const sets = { phases: '.phases', order: '.plan', chat: '.chat', image: '.adjust', layers: '.layers' }
+    for (const [name, sel] of Object.entries(sets)) {
+      const node = $(sel)
+      if (!node) continue
+      const show = name === 'phases' ? !strat || open === 'phases' : open === name
+      if (node.hidden === show) {
+        node.hidden = !show
+        if (show) fade(node, 160)
+      }
+    }
+    if (open === 'order') fill('.plan', orderPanel(b, at, doc.locked))
+    if (strat && open === 'image') fill('.adjust', board.focus ? imagePanel(doc.item(board.focus), doc.locked) : '')
+    if (strat && open === 'layers') fill('.layers', layerPanel(board))
     for (const t of $$('.task')) t.classList.toggle('on', Number(t.dataset.phase) === at)
     $('.presenter strong').textContent = b.phases[at].name
-    $('.presenter [data-act=play]').innerHTML = icon(on ? 'pause' : 'play')
     panels()
     beam()
+    shots()
   }
 
-  let shotTimer
-  const shots = all => {
-    clearTimeout(shotTimer)
-    shotTimer = setTimeout(() => {
-      if (mode !== 'strat' || tab !== 'slides') return
-      if (board.act || board.tween) return shots(all)
-      const now = { ...doc.board, items: doc.items }
-      $$('.slide canvas').forEach((c, n) => (all || n >= board.phase) && thumb(c, now, n, { focus: board.focus }))
-    }, all ? 60 : 700)
+  const dirty = new Set()
+  const seen = new IntersectionObserver(list => {
+    for (const e of list) e.target.seen = e.isIntersecting
+    if (list.some(e => e.isIntersecting && dirty.has(e.target))) shots(true)
+  })
+  const watch = () => {
+    seen.disconnect()
+    dirty.clear()
+    $$('.phases canvas').forEach(c => {
+      dirty.add(c)
+      seen.observe(c)
+    })
   }
+  const paintShots = all => {
+    if (board.act || board.tween) return shots(all)
+    const now = { ...doc.board, items: doc.items }
+    $$('.phases canvas').forEach((c, n) => {
+      if (!all && n < board.phase) return
+      if (!c.seen) return dirty.add(c)
+      dirty.delete(c)
+      thumb(c, now, n, { focus: board.focus })
+    })
+  }
+  const soon = later(() => paintShots(true), 60)
+  const slow = later(() => paintShots(false), 700)
+  const shots = all => all ? soon() : slow()
 
   const follow = () => {
     if (!mode) return
     const pct = `${Math.round(board.view.z * 100)}%`
-    if (!$('.zoom .pct')) fill('.zoom', `${button('fit', 'Fit', 'fit')}${button('out', 'Zoom out', 'minus')}<button type="button" data-act="actual" class="pct"></button>${button('in', 'Zoom in', 'plus')}`)
+    if (!$('.zoom .pct')) fill('.zoom', zoomPanel())
     if ($('.zoom .pct').textContent !== pct) $('.zoom .pct').textContent = pct
     beam()
+    place()
+  }
+
+  const place = () => {
     const ctx = $('.ctx')
-    if (mode === 'strat' || !board.sel.size || narrow.matches) {
-      ctx.style.left = ctx.style.top = ''
-      return
-    }
+    if (!ctx) return
+    ctx.style.top = ''
+    if (!board.sel.size || presenting() || ctx.hidden) return
     const all = [...board.sel].map(id => doc.item(id)).map(i => i && board.pts(i) && bounds(i, board.pts(i))).filter(Boolean)
     if (!all.length) return
     const { x, y, z } = board.view
-    const l = Math.min(...all.map(b => b.x)) * z + x
-    const r = Math.max(...all.map(b => b.x + b.w)) * z + x
-    const t = Math.min(...all.map(b => b.y)) * z + y
-    const d = Math.max(...all.map(b => b.y + b.h)) * z + y
-    const [w, h] = [ctx.offsetWidth, ctx.offsetHeight]
-    const [W, H] = [frame.clientWidth - (drawer ? 370 : 0), frame.clientHeight]
-    const above = t - h - 54
-    const top = above > 70 ? above : d + 24 + h < H - 80 ? d + 24 : 76
-    ctx.style.left = `${Math.max(84, Math.min(W - w - 16, (l + r) / 2 - w / 2))}px`
-    ctx.style.top = `${top}px`
+    const f = frame.getBoundingClientRect()
+    const s = board.el.getBoundingClientRect()
+    const l = Math.min(...all.map(b => b.x)) * z + x + s.left - f.left
+    const r = Math.max(...all.map(b => b.x + b.w)) * z + x + s.left - f.left
+    const t = Math.min(...all.map(b => b.y)) * z + y + s.top - f.top
+    const d = Math.max(...all.map(b => b.y + b.h)) * z + y + s.top - f.top
+    const c = ctx.getBoundingClientRect()
+    const box = { l: c.left - f.left, r: c.right - f.left, t: c.top - f.top, d: c.bottom - f.top }
+    if (box.r < l - 8 || box.l > r + 8 || box.d < t - 8 || box.t > d + 8) return
+    const below = d + 16
+    const above = t - c.height - 16
+    if (below + c.height < f.height - 76) ctx.style.top = `${below}px`
+    else if (above > 8) ctx.style.top = `${above}px`
   }
 
   const beam = () => { if (presenting()) session.live?.show({ live: true, play: !!board.playing, view: board.camera(), ...here() }) }
 
-  const dress = next => {
-    const same = mode === next
-    mode = next
-    if (!same) {
-      frame.className = `editor ${next}`
-      frame.innerHTML = `${shells[next]}<div class="invite" hidden></div><div class="presenter" hidden>${button('prev', 'Previous', 'back')}<strong></strong>${button('next', 'Next', 'next')}${button('play', 'Play', 'play')}${button('present', 'Exit', 'close')}</div><div class="toast" role="status"></div><input type="file" accept="image/*" class="file" hidden>`
-      $('.stage').prepend(board.el)
-      markAt = null
-      recount()
+  const build = () => {
+    frame.className = 'editor'
+    frame.innerHTML = shellOf()
+    for (const [name, tag = 'div'] of needs) {
+      if ($(`.${name}`)) continue
+      const node = document.createElement(tag)
+      node.className = name
+      if (name === 'file') Object.assign(node, { type: 'file', accept: 'image/*', hidden: true })
+      if (['invite', 'presenter'].includes(name)) node.hidden = true
+      if (name === 'toast') node.setAttribute('role', 'status')
+      const home = ['plan', 'chat', 'adjust', 'layers', 'phases', 'tabs', 'users'].includes(name) && $('.rail')
+      ;(home || frame).append(node)
     }
+    if (!$('.chat form')) $('.chat').innerHTML = chatPanel()
+    if (!$('.presenter strong')) $('.presenter').innerHTML = presenterPanel()
+    if (!$('.ctx').innerHTML.trim()) $('.ctx').classList.add('empty')
+    $('.ctx').hidden = true
+    $('.stage').prepend(board.el)
+    $('.stage').style.viewTransitionName = 'stage'
+    const rail = $('.rail')
+    if (rail) rail.style.viewTransitionName = 'rail'
+    const dock = $('.dock')
+    if (dock) dock.style.viewTransitionName = 'dock'
+    recount()
+  }
+
+  const dress = next => {
+    if (mode === next) return
+    mode = next
+    frame.classList.toggle('miro', next === 'miro')
+    frame.classList.toggle('strat', next === 'strat')
+    frame.dataset.mode = next
+    markAt = null
   }
 
   const empty = () => {
@@ -263,14 +346,20 @@ export const editor = (root, saved, image) => {
     const wants = id && doc.item(id)?.type === 'image' ? id : null
     if (following && !session.led) following = null
     session.led = false
-    dress(id ? 'strat' : 'miro')
-    if (presenting()) present(false)
+    const next = id ? 'strat' : 'miro'
     const fresh = !session.seen
     session.seen = true
-    board.look(wants, fresh ? 0 : time)
-    empty()
-    refresh()
-    if (wants) shots(true)
+    const go = () => {
+      dress(next)
+      if (presenting()) present(false)
+      board.look(wants, fresh ? 0 : time)
+      empty()
+      refresh()
+      watch()
+      shots(true)
+    }
+    if (mode && mode !== next) shift(go)
+    else go()
   }
 
   const shut = () => {
@@ -402,7 +491,10 @@ export const editor = (root, saved, image) => {
     talk.push({ name: m.name, text: m.text, color: /^#[0-9a-f]{6}$/i.test(m.color) ? m.color : '#fff' })
     if (talk.length > 100) talk.shift()
     recount()
-    if (mode === 'miro' && drawer !== 'chat' && !unread++) bar()
+    if (pane() !== 'chat') {
+      unread++
+      refresh()
+    }
   }
 
   const connect = () => {
@@ -498,6 +590,17 @@ export const editor = (root, saved, image) => {
 
   const phases = list => doc.setMeta('phases', list)
 
+  const open = value => {
+    if (mode === 'strat') tab = value
+    else drawer = drawer === value || !panes.miro.includes(value) ? '' : value
+    if (pane() === 'chat') {
+      unread = 0
+      requestAnimationFrame(() => $('.chat input')?.focus({ preventScroll: true }))
+    }
+    refresh()
+    if (pane() === 'phases') shots(true)
+  }
+
   const act = (name, value) => {
     const n = Number(value)
     if (name !== 'play') board.settle()
@@ -545,17 +648,10 @@ export const editor = (root, saved, image) => {
         track(showing)
       },
       unfollow,
-      drawer: () => {
-        drawer = drawer === value ? '' : value
-        if (drawer === 'chat') unread = 0
-        refresh()
-      },
-      tab: () => {
-        tab = value
-        refresh()
-        if (tab === 'slides') shots(true)
-      },
-      go: () => board.go(n),
+      pane: () => open(value),
+      drawer: () => open(value),
+      tab: () => open(value === 'slides' ? 'phases' : value),
+      go: () => board.go(n, { jump: !board.focus }),
       jump: () => board.go(n, { jump: !board.focus }),
       prev: () => board.go(board.phase - 1, { jump: !board.focus }),
       next: () => board.go(board.phase + 1, { jump: !board.focus, glide: presenting() }),
@@ -798,12 +894,15 @@ export const editor = (root, saved, image) => {
     stop()
     session.live?.close()
     board.destroy()
-    clearTimeout(shotTimer)
+    soon.cancel()
+    slow.cancel()
+    seen.disconnect()
     for (const [type, fn] of listen) removeEventListener(type, fn)
     document.removeEventListener('fullscreenchange', screen)
     return doc.saving ? doc.flush() : Promise.resolve()
   }
 
+  build()
   const lead = image || (prefs.ui === 'strat' ? first()?.id || 'new' : '')
   if (lead && lead !== image) history.replaceState(null, '', `#/b/${doc.board.id}/${lead}`)
   session.look(lead)
