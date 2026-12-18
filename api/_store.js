@@ -7,8 +7,9 @@ let client
 
 export const ready = () => Boolean(process.env.REDIS_URL)
 
-export const redis = () => {
-  client ??= createClient({ url: process.env.REDIS_URL, socket: { connectTimeout: 5000 } })
+export const redis = async () => {
+  if (client && !(await client).isOpen) client = null
+  client ??= createClient({ url: process.env.REDIS_URL, socket: { connectTimeout: 3000, reconnectStrategy: false } })
     .on('error', () => {})
     .connect()
     .catch(error => {
@@ -38,7 +39,7 @@ export const allow = async (db, name, who, limit, seconds) => {
 
 export const address = headers => {
   const get = name => headers.get ? headers.get(name) : headers[name]
-  return String(get('x-vercel-forwarded-for') || get('x-forwarded-for') || 'local').split(',')[0].trim().slice(0, 60)
+  return String(get('x-vercel-forwarded-for') || 'local').split(',')[0].trim().slice(0, 60)
 }
 
 export const reply = (body, status = 200) => Response.json(body, { status, headers: { 'cache-control': 'no-store' } })
