@@ -1,15 +1,48 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
-  "regions": ["iad1"],
+  "regions": [
+    "iad1"
+  ],
   "functions": {
-    "api/live.js": { "maxDuration": 300 },
-    "api/*.js": { "maxDuration": 30 }
+    "api/live.js": {
+      "maxDuration": 300
+    },
+    "api/*.js": {
+      "maxDuration": 30
+    }
   },
   "headers": [
     {
       "source": "/assets/(.*)",
-      "headers": [{ "key": "cache-control", "value": "public, max-age=604800" }]
+      "headers": [
+        {
+          "key": "cache-control",
+          "value": "public, max-age=604800"
+        }
+      ]
+    }
+  ],
+  "rewrites": [
+    {
+      "source": "/",
+      "destination": "/api/page"
+    },
+    {
+      "source": "/index.html",
+      "destination": "/api/page?view=index.html"
+    },
+    {
+      "source": "/terms",
+      "destination": "/api/page?view=terms"
+    },
+    {
+      "source": "/privacy",
+      "destination": "/api/page?view=privacy"
+    },
+    {
+      "source": "/login",
+      "destination": "/api/page?view=login"
     }
   ]
 }
