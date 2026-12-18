@@ -1,0 +1,15 @@
+:root {
+  --bg: #000;
+  --panel: #0b0c0d;
+  --raise: #1a1c1e;
+  --line: #26292c;
+  --text: #f4f5f5;
+  --soft: #a3a9ae;
+  --accent: #ffd23f;
+  --on: #111;
+  --dot: #26292c;
+  --out: cubic-bezier(.2, .8, .2, 1);
+  --hit: 32px;
+  --edge: 20px;
+  --shadow: 0 6px 24px #0006;
+}
