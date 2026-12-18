@@ -3,6 +3,11 @@ import { units, affiliations, echelons, symbolIcon } from './symbols.js'
 import { esc } from './render.js'
 import { nameOf } from './board.js'
 
+export const ui = { views: {}, shell: {} }
+let loading
+export const prepare = () => loading ??= Promise.all([import('./views.js'), import('./shell.js')].map(p => p.catch(() => ({})))).then(([views, shell]) => Object.assign(ui, { views, shell }))
+const view = (name, local) => (...a) => (typeof ui.views[name] === 'function' ? ui.views[name] : local)(...a)
+
 export const swatches = ['#ffffff', '#ff5a5a', '#80e0ff', '#aaffaa', '#ffd23f', '#ff9f43', '#b58cff', '#17191b']
 export const tools = [
   ['select', 'Select', 'V'], ['pen', 'Pen', 'P'], ['arrow', 'Arrow', 'A'], ['line', 'Line', 'L'],
@@ -34,7 +39,7 @@ const segment = (act, value, options) => `<div class="segment">${Object.entries(
 export const spans = { one: 'This phase', on: 'This phase on', all: 'Every phase' }
 const spanOf = i => i.only != null ? 'one' : i.k[0] ? 'all' : 'on'
 
-export const toolPanel = board => {
+const toolPanelBase = board => {
   const s = board.style
   if (board.tool === 'sym') return `
     ${segment('aff', s.aff, Object.fromEntries(Object.entries(affiliations).map(([k, v]) => [k, v.name])))}
@@ -55,7 +60,7 @@ export const toolPanel = board => {
 
 const big = v => v >= 100 ? Math.round(v) : Math.round(v * 10) / 10
 
-export const selectPanel = board => {
+const selectPanelBase = board => {
   const picked = [...board.sel].map(id => board.doc.item(id)).filter(Boolean)
   if (!picked.length) return ''
   const i = picked[0]
@@ -90,7 +95,7 @@ export const selectPanel = board => {
     </div>`
 }
 
-export const orderPanel = (board, phase, locked) => {
+const orderPanelBase = (board, phase, locked) => {
   const off = locked ? 'readonly' : ''
   const area = (key, value, name, rows) => `<textarea data-order="${key}" rows="${rows}" aria-label="${name}" ${off}>${esc(value)}</textarea>`
   return `<div class="order">
@@ -104,7 +109,7 @@ export const orderPanel = (board, phase, locked) => {
   </div>`
 }
 
-export const menuPanel = (board, clip) => {
+const menuPanelBase = (board, clip) => {
   const picked = [...board.sel].map(id => board.doc.item(id)).filter(Boolean)
   const row = (act, name, key = '', off) => `<button type="button" role="menuitem" data-act="${act}" ${off ? 'disabled' : ''}><span>${name}</span><kbd>${key}</kbd></button>`
   const all = key => picked.every(i => i[key])
@@ -116,7 +121,7 @@ export const menuPanel = (board, clip) => {
     + row('lockSize', all('lockSize') ? 'Unlock size' : 'Lock size') + row('lockPos', all('lockPos') ? 'Unlock position' : 'Lock position') + '<hr>' + row('delete', 'Delete', 'Del', all('lockPos'))
 }
 
-export const imagePanel = (item, locked) => {
+const imagePanelBase = (item, locked) => {
   if (locked) return ''
   const pct = v => `${Math.round(v * 100)}%`
   return `<label class="field"><span>Name</span><input data-image="label" value="${esc(item.label)}" maxlength="60"></label>
@@ -130,9 +135,59 @@ export const imagePanel = (item, locked) => {
     <button type="button" class="wide" data-act="height">${icon('los', 18)}<span>${item.height ? 'Replace heightmap' : 'Add heightmap'}</span></button>`
 }
 
-export const layerPanel = board => {
+const layerPanelBase = board => {
   const items = board.doc.items.filter(i => i.id !== board.focus && board.shown(i) && (board.pts(i) || i.hide)).reverse()
   return items.map(i => `<li class="${board.sel.has(i.id) ? 'on' : ''}${i.hide ? ' off' : ''}"><button type="button" class="layer" data-act="layer:${i.id}"><i style="--c:${i.color || affiliations[i.aff]?.color || '#888'}"></i><span>${esc(i.type === 'sym' && !i.label ? units[i.unit].name : nameOf(i))}</span></button>${board.doc.locked ? '' : `${button(`hide:${i.id}`, i.hide ? 'Show' : 'Hide', i.hide ? 'hidden' : 'eye')}${button(`pin:${i.id}`, i.lockPos ? 'Unlock position' : 'Lock position', 'lock', { cls: i.lockPos ? 'held' : '' })}`}</li>`).join('')
 }
 
-export const chatPanel = () => `<ol></ol><form><input aria-label="Message" placeholder="Send a chat" maxlength="300" autocomplete="off"></form>`
+const chatPanelBase = () => `<ol></ol><form><input aria-label="Message" placeholder="Send a chat" maxlength="300" autocomplete="off"></form>`
+
+export const panes = { miro: ['order', 'chat'], strat: ['phases', 'order', 'chat', 'image', 'layers'] }
+const paneNames = { phases: 'Phases', order: 'Order', chat: 'Chat', image: 'Image', layers: 'Layers' }
+const count = n => n ? `<em class="count" aria-label="${n} unread">${n > 99 ? '99+' : n}</em>` : ''
+
+const tabsBase = (list, open, unread) => `<div role="tablist">${list.map(t => `<button type="button" role="tab" data-act="pane:${t}" data-pane="${t}" class="${open === t ? 'on' : ''}" aria-selected="${open === t}">${paneNames[t]}${t === 'chat' ? count(unread) : ''}</button>`).join('')}</div>`
+
+const crowd = live => {
+  if (!live) return ''
+  const list = live.people || []
+  return `<div class="faces ${live.state}" data-state="${live.state}">${list.slice(0, 5).map(p => `<span style="--c:${p.color}" title="${esc(p.name)}">${esc(p.name[0] || '?')}</span>`).join('')}${list.length > 5 ? `<span class="more">+${list.length - 5}</span>` : ''}</div>`
+}
+
+const barBase = s => {
+  const off = s.locked ? 'readonly' : ''
+  const name = `<input class="title" data-title="1" aria-label="Board name" value="${esc(s.title)}" maxlength="80" size="${Math.max(8, Math.min(26, s.title.length))}" ${off}>`
+  const steps = s.locked ? '' : `<i class="sep"></i>${button('undo', 'Undo', 'undo', { key: 'Ctrl+Z', off: !s.past })}${button('redo', 'Redo', 'redo', { key: 'Ctrl+Y', off: !s.future })}`
+  const star = button('star', 'Star', 'star', { on: s.star, cls: 'star' })
+  const which = s.strat && s.images.length ? `<select class="which" data-which aria-label="Image">${s.images.map((i, n) => `<option value="${i.id}" ${i.id === s.focus ? 'selected' : ''}>${esc(i.label || `Image ${n + 1}`)}</option>`).join('')}</select>` : ''
+  const images = s.strat ? `<i class="sep"></i>${button('whole', 'Whiteboard', 'board', { text: true })}${which}${s.locked ? '' : button('tool:image', 'Add image', 'plus')}` : ''
+  return `<a href="#/boards" class="link" aria-label="Boards">${icon('back')}</a>${name}${star}${steps}${images}`
+}
+
+const shareBase = s => {
+  const chat = `<button type="button" class="${s.pane === 'chat' ? 'on' : ''}${s.unread ? ' unread' : ''}" data-act="pane:chat" aria-label="Chat" title="Chat" aria-pressed="${s.pane === 'chat'}">${icon('chat')}${count(s.unread)}</button>`
+  return `${crowd(s.live)}${button('history', 'History', 'history')}${button('export', 'Export', 'download')}${button('pane:order', 'Order', 'order', { on: s.pane === 'order' })}${chat}${button('share', 'Share', 'share', { text: true })}${button('present', 'Present', 'present', { text: true, cls: 'primary' })}`
+}
+
+const phaseBase = (phases, { locked }) => `<div class="phasebar">${button('play', 'Play', 'play', { off: phases.length < 2 })}${locked ? '' : button('addphase', 'Add phase', 'plus')}</div><ol class="list">${phases.map((p, n) => `<li class="slide" data-phase="${n}"><button type="button" class="phase thumb" data-act="go:${n}" aria-pressed="false" aria-label="${esc(p.name)}"><canvas width="320" height="200"></canvas><span>${esc(p.name)}</span></button><div class="meta"><input data-title="p${n}" aria-label="Phase name" value="${esc(p.name)}" maxlength="40" ${locked ? 'readonly' : ''}>${phases.length > 1 && !locked ? button(`drop:${n}`, 'Delete phase', 'close') : ''}</div></li>`).join('')}</ol>`
+
+const usersBase = people => `<h2>People <span>${Math.max(1, people.length)}</span></h2><ul>${people.length ? people.map(p => `<li style="--c:${p.color}">${esc(p.name)}</li>`).join('') : '<li>You</li>'}</ul>`
+
+const zoomBase = () => `${button('fit', 'Fit', 'fit')}${button('out', 'Zoom out', 'minus')}<button type="button" data-act="actual" class="pct" aria-label="Actual size"></button>${button('in', 'Zoom in', 'plus')}`
+
+const presenterBase = () => `${button('prev', 'Previous', 'back')}<strong></strong>${button('next', 'Next', 'next')}${button('play', 'Play', 'play')}${button('present', 'Exit', 'close')}`
+
+export const toolPanel = view('toolPanel', toolPanelBase)
+export const selectPanel = view('selectPanel', selectPanelBase)
+export const orderPanel = view('orderPanel', orderPanelBase)
+export const menuPanel = view('menuPanel', menuPanelBase)
+export const imagePanel = view('imagePanel', imagePanelBase)
+export const layerPanel = view('layerPanel', layerPanelBase)
+export const chatPanel = view('chatPanel', chatPanelBase)
+export const tabsPanel = view('tabsPanel', tabsBase)
+export const barPanel = view('barPanel', barBase)
+export const sharePanel = view('sharePanel', shareBase)
+export const phasePanel = view('phasePanel', phaseBase)
+export const usersPanel = view('usersPanel', usersBase)
+export const zoomPanel = view('zoomPanel', zoomBase)
+export const presenterPanel = view('presenterPanel', presenterBase)
