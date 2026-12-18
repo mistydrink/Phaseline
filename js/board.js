@@ -1,6 +1,6 @@
 import { resolve, host, middle, uid } from './store.js'
-import { body, bounds, isBent, isBoxed, esc } from './render.js'
-import { box, curve, lerp, dist, angled, recognize, path, smooth } from './geometry.js'
+import { body, bounds, isBent, isBoxed, esc, marks } from './render.js'
+import { box, curve, lerp, dist, angled, recognize, path, smooth, knobs } from './geometry.js'
 import { take, release, blobOf, levels } from './assets.js'
 import { loadHeight, sight } from './los.js'
 
@@ -292,8 +292,7 @@ export class Board {
       const item = this.doc.item(id)
       const pts = item && !item.hide && this.shown(item) && this.pts(item)
       if (!pts) return ''
-      const b = bounds(item, pts)
-      return `<rect x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" class="${color ? 'theirs' : 'frame'}" ${color ? `stroke="${color}"` : ''} stroke-width="${1.5 / z}"/>` + (!color && one && !item.lockSize ? this.handles(item, pts).map(h => `<g class="grip" data-grip="${h.n}" style="cursor:${h.cursor || 'move'}"><circle cx="${h.p[0]}" cy="${h.p[1]}" r="${14 / z}" fill="transparent"/><circle cx="${h.p[0]}" cy="${h.p[1]}" r="${6 / z}" class="dot" stroke-width="${2 / z}"/></g>`).join('') : '')
+      return marks(item, pts, z, { color, handles: !color && one && !item.lockSize ? this.handles(item, pts) : [] })
     }
     const html = this.tween ? '' : [...this.peers.values()].flatMap(p => (p.ids || []).map(id => frame(id, p.color))).join('') + [...this.sel].map(id => frame(id)).join('')
     if (this.framed === html) return
@@ -301,7 +300,7 @@ export class Board {
   }
 
   handles(item, pts) {
-    if (isBent(item.type) || item.type === 'poly') return pts.map((p, n) => ({ n, p }))
+    if (isBent(item.type) || item.type === 'poly') return knobs(item.type, pts)
     const b = bounds(item, pts)
     const corners = [[b.x, b.y], [b.x + b.w, b.y], [b.x + b.w, b.y + b.h], [b.x, b.y + b.h]]
     if (isBoxed(item.type)) return corners.map((p, n) => ({ n, p, cursor: n % 2 ? 'nesw-resize' : 'nwse-resize' }))
@@ -922,9 +921,16 @@ export class Board {
     } else this.zoom(Math.exp(-e.deltaY * (e.ctrlKey && Math.abs(e.deltaY) < 40 ? 0.01 : 0.0015)), [e.clientX, e.clientY])
   }
 
+  area() {
+    const r = this.el.getBoundingClientRect()
+    const [t, right, b, l] = this.hooks.clear?.() || [0, 0, 0, 0]
+    return { x: l, y: t, w: Math.max(40, r.width - l - right), h: Math.max(40, r.height - t - b) }
+  }
+
   zoom(by, at) {
     const r = this.el.getBoundingClientRect()
-    const [cx, cy] = at ? [at[0] - r.left, at[1] - r.top] : [r.width / 2, r.height / 2]
+    const a = this.area()
+    const [cx, cy] = at ? [at[0] - r.left, at[1] - r.top] : [a.x + a.w / 2, a.y + a.h / 2]
     const z = clamp(this.view.z * by, 0.01, 24)
     const k = z / this.view.z
     this.view = { x: cx - (cx - this.view.x) * k, y: cy - (cy - this.view.y) * k, z }
@@ -932,14 +938,14 @@ export class Board {
   }
 
   camera() {
-    const r = this.el.getBoundingClientRect()
-    return [(r.width / 2 - this.view.x) / this.view.z, (r.height / 2 - this.view.y) / this.view.z, r.width / this.view.z]
+    const a = this.area()
+    return [(a.x + a.w / 2 - this.view.x) / this.view.z, (a.y + a.h / 2 - this.view.y) / this.view.z, a.w / this.view.z]
   }
 
   aim([cx, cy, w]) {
-    const r = this.el.getBoundingClientRect()
-    const z = r.width / w
-    return { x: r.width / 2 - cx * z, y: r.height / 2 - cy * z, z }
+    const a = this.area()
+    const z = a.w / w
+    return { x: a.x + a.w / 2 - cx * z, y: a.y + a.h / 2 - cy * z, z }
   }
 
   extent() {
@@ -950,12 +956,12 @@ export class Board {
   }
 
   framing(b = this.extent()) {
-    const r = this.el.getBoundingClientRect()
+    const a = this.area()
     const pad = this.hooks.inset?.() || [30, 30, 30, 30]
-    const w = Math.max(40, r.width - pad[1] - pad[3])
-    const h = Math.max(40, r.height - pad[0] - pad[2])
+    const w = Math.max(40, a.w - pad[1] - pad[3])
+    const h = Math.max(40, a.h - pad[0] - pad[2])
     const z = Math.min(w / b.w, h / b.h)
-    return { x: pad[3] + (w - b.w * z) / 2 - b.x * z, y: pad[0] + (h - b.h * z) / 2 - b.y * z, z }
+    return { x: a.x + pad[3] + (w - b.w * z) / 2 - b.x * z, y: a.y + pad[0] + (h - b.h * z) / 2 - b.y * z, z }
   }
 
   fit(time = 0) { this.fly(this.framing(), time) }
