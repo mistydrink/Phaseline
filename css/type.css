@@ -1,0 +1,8 @@
+body {
+  font: 400 14px/1.5 "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,h2,h3,strong,b { font-weight: 600; text-wrap: balance }
+h2 { font-size: 1rem }
+.pct,.presenter,.meta,.range,time { font-variant-numeric: tabular-nums }
