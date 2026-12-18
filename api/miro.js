@@ -1,7 +1,22 @@
+import { address, allow, digest, ready, redis } from './_store.js'
+
 const base = 'https://api.miro.com/v2/boards/'
 const most = 4 * 1024 * 1024
 const pages = { items: 'items', connectors: 'connectors' }
-const miroHost = host => /(^|\.)(miro\.com|miroapp\.com|miro\.medium\.com|miro-static\.com)$/i.test(host)
+const miroHost = host => /(^|\.)(miro\.com|miroapp\.com|miro-static\.com)$/i.test(host)
+const visitors = new Map()
+const permitted = async key => {
+  if (ready()) {
+    try {
+      return await allow(await redis(), 'miro', key, 30, 60)
+    } catch {}
+  }
+  const now = Date.now()
+  for (const [id, entry] of visitors) if (entry.until <= now) visitors.delete(id)
+  const entry = visitors.get(key) || { n: 0, until: now + 60000 }
+  visitors.set(key, entry)
+  return ++entry.n <= 30
+}
 const kinds = /^image\/(png|jpeg|webp|gif)$/
 
 const send = (body, status = 200, type = 'application/json') => new Response(typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body), {
@@ -34,17 +49,19 @@ const image = async (board, id, auth) => {
   const meta = await fetch(`${base}${encodeURIComponent(board)}/resources/images/${id}?format=original&redirect=false`, { headers: { authorization: auth, accept: 'application/json' }, redirect: 'manual' })
   if (!meta.ok) return fail(meta.status)
   const { url } = await meta.json().catch(() => ({}))
-  let target
-  try {
-    target = new URL(url)
-  } catch {
-    return fail(502)
+  let target = new URL(url)
+  let file
+  for (let hops = 0; ; hops++) {
+    if (target.protocol !== 'https:' || !miroHost(target.hostname)) return fail(502)
+    const headers = target.hostname === 'api.miro.com' ? { authorization: auth } : {}
+    file = await fetch(target, { headers, redirect: 'manual' })
+    if (![301, 302, 303, 307, 308].includes(file.status)) break
+    await file.body?.cancel()
+    const location = file.headers.get('location')
+    if (!location || hops >= 3) return fail(502)
+    target = new URL(location, target)
   }
-  if (target.protocol !== 'https:' || !miroHost(target.hostname)) return fail(502)
-  const headers = target.hostname === 'api.miro.com' ? { authorization: auth } : {}
-  const file = await fetch(target, { headers, redirect: 'follow' })
   if (!file.ok) return fail(file.status)
-  if (!miroHost(new URL(file.url).hostname)) return fail(502)
   const type = String(file.headers.get('content-type')).split(';')[0].trim().toLowerCase()
   if (!kinds.test(type)) return fail(502)
   const body = await capped(file)
@@ -52,11 +69,14 @@ const image = async (board, id, auth) => {
 }
 
 export async function GET(request) {
+  if (request.method !== 'GET') return send({ error: 'method' }, 405)
   const query = new URL(request.url).searchParams
   const auth = request.headers.get('authorization') || ''
   const board = query.get('board') || ''
   if (!/^Bearer [\w.~+/=-]{16,400}$/.test(auth) || !/^[\w=-]{4,40}$/.test(board)) return send({ error: 'bad' }, 400)
   try {
+    const limitKey = address(request.headers) + ':' + digest(auth.slice(7)).slice(0, 16)
+    if (!await permitted(limitKey)) return send({ error: 'limited' }, 429)
     const picture = query.get('image')
     if (picture) return /^\d{1,30}$/.test(picture) ? await image(board, picture, auth) : send({ error: 'bad' }, 400)
     const what = query.get('path')

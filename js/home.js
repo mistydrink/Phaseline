@@ -55,12 +55,13 @@ const bindSources = root => {
     if (!source) return
     close()
     if (source !== 'miro') return importImage(source)
+    let dialogs
     try {
-      const dialogs = await import('./importdialogs.js')
-      await dialogs.miroDialog(importImage)
+      dialogs = await import('./importdialogs.js')
     } catch {
-      if (await confirmDialog('Editable Miro import is unavailable', 'Choose image')) importImage()
+      return importImage('image')
     }
+    dialogs.miroDialog({ onImage: importImage })
   }
 }
 
