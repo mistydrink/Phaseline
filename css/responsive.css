@@ -1,0 +1,83 @@
+@media (max-width: 760px) {
+  .history { grid-template-columns: minmax(0, 1fr) }
+  .history ol { height: 30vh }
+  .sheets { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+}
+@media (pointer:coarse) {
+  :root { --hit: 44px }
+  input,select,textarea { font-size: 1rem; min-height: var(--hit) }
+  .editor .swatches { grid-template-columns: repeat(auto-fit,minmax(44px,1fr)); gap: 4px }
+  .editor .swatches .swatch { width: 44px; height: 44px; min-height: 44px; border: 7px solid var(--panel); outline-offset: -5px }
+  .palette { grid-template-columns: repeat(4,minmax(44px,1fr)) }
+  .export .segment span { min-height: 44px }
+  .editor .tabs > div { gap: 0; padding-inline: 4px }
+}
+@media (max-width: 1080px) {
+  #root > .editor :is(.share,.bar) > button span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
+  #root > .editor .title { max-width: 14vw }
+  #root > .editor .faces span:not(:first-child) { display: none }
+}
+@media (max-width: 760px) {
+  :root { --edge: 8px }
+  .home > header,.home main { padding-inline: 14px }
+  .home .segment button,.home .top > button { padding: 0 8px }
+  .home .brand { gap: 5px; font-size: 1rem }
+  .home .top { gap: 6px }
+  .home .top h1 { flex-basis: 100%; margin-bottom: 12px }
+  .home .top .primary svg { display: none }
+  #root > .editor { --bottom: calc(var(--hit) + 20px + env(safe-area-inset-bottom)); --top: calc(var(--hit) + 22px); --strip: calc(var(--hit) + 14px) }
+  #root > .editor .zoom { display: none }
+  #root > .editor .dock { position: absolute; grid-area: auto; inset: auto 8px calc(6px + env(safe-area-inset-bottom)); translate: none; max-height: none; border: 1px solid var(--line); border-radius: 12px; padding: 0 }
+  #root > .editor .tools { flex-direction: row; padding: 4px; gap: 1px; overflow-x: auto }
+  #root > .editor :is(.bar,.share) { padding: 3px; gap: 0 }
+  #root > .editor .sep,#root > .editor .faces,#root > .editor .bar summary svg:last-child { display: none }
+  #root > .editor .bar summary { padding: 0; justify-content: center }
+  #root > .editor :is(.bar,.share) > button { min-width: var(--hit); padding: 0 }
+  #root > .editor .title { min-width: 0; width: clamp(44px,calc(100vw - 7 * var(--hit) - 60px),136px); max-width: none; font-size: .875rem }
+  #root > .miro .share { max-width: calc(100% - 3 * var(--hit) - 36px) }
+  #root > .miro .phases { bottom: var(--bottom); max-width: calc(100% - 16px); padding: 3px }
+  #root > .miro .drawer { inset: var(--top) 8px calc(var(--bottom) + var(--strip)); width: auto; z-index: 5 }
+  #root > .editor .ctx { position: absolute; left: 8px; right: 8px; top: auto !important; bottom: calc(var(--bottom) + var(--strip)); translate: none; width: auto; max-width: none; max-height: 42%; padding: 12px; border: 1px solid var(--line); border-radius: 12px; grid-area: auto }
+  #root > .strat { display: block }
+  #root > .strat:not(.present) .stage { position: absolute; inset: var(--top) 0 calc(var(--bottom) + 2 * var(--strip)) }
+  #root > .strat .bar { height: var(--top); padding-right: calc(2 * var(--hit) + 8px) }
+  #root > .strat .share { position: absolute; top: 0; right: 0; height: var(--top) }
+
+  #root > .strat .which { max-width: none; flex: 1; padding-inline: 3px }
+  #root > .strat .rail { position: absolute; bottom: var(--bottom); left: 8px; right: 8px; max-height: 52%; border: 1px solid var(--line); border-radius: 12px; overflow: hidden }
+  #root > .strat .tabs { order: 0 }
+  #root > .strat .tabs > div { padding: 3px; border: 0 }
+  #root > .strat .tabs button { flex: 1 }
+  #root > .strat .phases { display: flex; align-items: center; padding: 3px; flex: none }
+  #root > .strat :is(.meta,.slide p,.thumb canvas,.users) { display: none }
+  #root > .strat .phasebar::after { content: none }
+  #root > .strat .list { display: flex; gap: 5px; scrollbar-width: none; flex: 1 }
+  #root > .strat .slide { flex: none; padding: 0 }
+  #root > .strat .thumb { max-width: 124px; padding: 0 8px }
+  #root > .strat .thumb span { display: block }
+  #root > .strat .chat { height: 36vh; flex: auto }
+  #root > .editor .toast { bottom: calc(var(--bottom) + 2 * var(--strip)); width: max-content; max-width: 90% }
+}
+@media (max-width: 370px) {
+  .home .top .segment { flex-basis: 100% }
+  #root > .strat .bar > [data-act=redo] { display: none }
+}
+
+@media (max-width: 760px) {
+  #root > .strat .bar .title { position: absolute; top: calc(var(--top) + 6px); left: 8px; width: 130px; background: var(--panel); border-color: var(--line) }
+  #root > .editor .list .slide.on { position: sticky; left: 0; right: 0; z-index: 1; background: var(--panel) }
+  #root > .strat[data-pane=phases]:has(.ctx:not([hidden],.empty):has(> :not(#board-layers))) .tabs { display: none }
+  #root > .strat .ctx { bottom: calc(var(--bottom) + var(--strip)) }
+  #root > .editor .tools .on { background: var(--line) }
+  #root > .editor .tools .mark { display: none }
+}
+@media (max-width: 440px) and (pointer:coarse) {
+  #root > .miro .share .title { position: absolute; top: calc(var(--top) - 8px); right: 0; background: var(--panel); border-color: var(--line); width: 130px }
+  #root > .miro .drawer { top: calc(var(--top) + 50px) }
+  #root > .miro .share { max-width: none }
+  #root > .miro .bar summary { min-width: 44px }
+  #root > .editor .board-menu div { z-index: 8 }
+}
+@media (max-width: 345px) and (pointer:coarse) {
+  #root > .miro .bar > [data-act=redo] { display: none }
+}
