@@ -34,7 +34,7 @@ const stamp = t => new Date(t).toLocaleString([], { month: 'short', day: 'numeri
 export const historyDialog = async (doc, phase, focus) => {
   await doc.snaps
   const list = await db.versions.list(doc.board.id)
-  const d = open('Version history', `<div class="history"><canvas width="1120" height="700"></canvas><div class="side"><ol></ol><button type="button" class="primary" disabled>Restore</button></div></div>`, 'big')
+  const d = open('Version history', `<div class="history" aria-label="Versions"><canvas width="1120" height="700"></canvas><div class="side"><ol></ol><button type="button" class="primary" disabled>Restore version</button></div></div>`, 'big')
   const now = JSON.stringify(doc.state())
   let state = null
   const show = async n => {
@@ -59,7 +59,7 @@ export const historyDialog = async (doc, phase, focus) => {
 export const exportDialog = (doc, phase, focus, sight) => {
   const board = { ...doc.board, items: doc.items }
   const d = open('Export', `<form class="export">
-    <div class="segment"><label><input type="radio" name="type" value="png" checked><span>PNG</span></label><label><input type="radio" name="type" value="pdf"><span>PDF</span></label><label><input type="radio" name="type" value="file"><span>Board file</span></label></div>
+    <div class="segment"><label><input type="radio" name="type" value="png" checked><span>PNG</span></label><label><input type="radio" name="type" value="pdf"><span>PDF</span></label><label><input type="radio" name="type" value="file"><span>Phaseline</span></label></div>
     <div class="sheets">${board.phases.map((p, n) => `<label class="sheet"><input type="checkbox" name="phase" value="${n}" ${n === phase ? 'checked' : ''}><canvas width="320" height="200"></canvas><span>${esc(p.name)}</span></label>`).join('')}</div>
     <label class="check withorder"><input type="checkbox" name="order" checked><span>Operation order</span></label>
     <button class="primary">Export</button></form>`)
@@ -100,7 +100,7 @@ export const shareDialog = (session, changed) => {
   const draw = () => {
     const live = doc.board.live
     const link = key => `${location.origin}/#/join/${live.id}${key ? `/${key}` : ''}`
-    const row = (name, url) => `<div class="url"><label><span>${name}</span><input readonly value="${url}"></label><button type="button" data-copy="${url}">Copy</button></div>`
+    const row = (name, url) => `<div class="url"><label><span>${name}</span><input readonly value="${url}"></label><button type="button" data-copy="${url}" aria-label="Copy ${name}">Copy</button></div>`
     d.querySelector('.inner').innerHTML = `<label class="field name"><span>Your name</span><input maxlength="24" value="${esc(prefs.name)}" autocomplete="nickname"></label>${live
       ? `${live.key ? row('Edit link', link(live.key)) : ''}${row('View link', link())}<ul class="crowd"></ul>${live.owner ? '<button type="button" class="wide stop">Stop sharing</button>' : ''}`
       : '<button type="button" class="primary wide go">Go live</button>'}<p class="problem" role="alert"></p>`
