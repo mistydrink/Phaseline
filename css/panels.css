@@ -1,0 +1,77 @@
+.swatch { position: relative; width: 30px; height: 30px; min-height: 30px; padding: 0; border-radius: 50%; justify-self: center; background: var(--c); box-shadow: inset 0 0 0 1px rgb(150 150 150 / .45) }
+
+
+.swatch.on { outline: 2px solid var(--text); outline-offset: 2px }
+.swatch.custom { display: grid; place-items: center; background: var(--raise); cursor: pointer }
+.swatch.custom input { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; opacity: 0; cursor: pointer }
+.swatch.custom:focus-within { outline: 2px solid var(--text); outline-offset: 2px }
+.range { display: grid; grid-template-columns: 72px minmax(40px, 1fr) 42px; align-items: center; gap: 8px; min-height: 30px }
+.range input { width: 100%; padding: 0; border: 0; accent-color: var(--text) }
+.range output { text-align: right; font-variant-numeric: tabular-nums }
+.palette { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px }
+.palette button { min-height: 46px; padding: 0; background: none }
+
+.palette button.on { background: var(--raise); box-shadow: inset 0 0 0 2px var(--text) }
+.graphics { display: grid; grid-template-columns: 1fr 1fr; gap: 6px }
+.graphics button { flex-direction: column; gap: 2px; min-height: 78px; padding: 8px 4px; font-size: 13px }
+.locks { display: flex; gap: 6px }
+.locks button { flex: 1; padding: 0 8px }
+.order { display: grid; gap: 18px }
+.order section { display: grid; gap: 8px }
+.order h3 { font-size: 14px; font-weight: 600 }
+.task { display: grid; gap: 6px; padding: 8px; border-radius: 9px; background: var(--raise); transition: box-shadow .2s }
+
+.taskbar { display: flex; justify-content: space-between; gap: 8px }
+.taskbar .jump { padding: 0 8px; background: none; font-weight: 600; text-decoration: underline; text-underline-offset: 4px; overflow: hidden; text-overflow: ellipsis }
+.taskbar .pin { padding: 0 8px; background: none; color: var(--soft) }
+.taskbar .pin.set { color: var(--text); font-weight: 600 }
+
+.chat { display: flex; flex-direction: column; gap: 8px; min-height: 0 }
+.chat ol { display: grid; align-content: start; gap: 4px; flex: 1; min-height: 0; overflow: auto; overflow-wrap: anywhere }
+.chat li { animation: rise .2s var(--out) }
+.chat b { color: var(--c); font-weight: 600 }
+.chat input { width: 100% }
+.menu { position: absolute; z-index: 12; display: grid; min-width: 220px; padding: 6px; border-radius: 11px; background: var(--panel); box-shadow: 0 10px 40px #000, 0 0 0 1px var(--line); animation: arrive .13s var(--out) }
+.menu.out { opacity: 0; transition: opacity .08s }
+.menu button { justify-content: space-between; gap: 24px; min-height: var(--hit); background: none; text-align: left }
+
+.menu kbd { color: var(--soft); font: inherit; font-size: 12px }
+.menu hr { width: 100%; height: 1px; margin: 5px 0; border: 0; background: var(--line) }
+
+.ctx .row,.adjust .row { flex-wrap: wrap }
+.ctx .row button,.adjust .row button,.locks button { flex: 1; width: auto; padding: 0 6px }
+.locks,.ctx .segment { flex-wrap: wrap; font-size: .8125rem }
+.ctx .segment button { padding: 0 5px }
+.swatches { display: grid; grid-template-columns: repeat(5,1fr); gap: 9px }
+
+.editor .swatch.on { background: var(--c) }
+.taskbar .jump { min-width: 0; text-decoration: none }
+.taskbar .pin { flex: none }
+.task.on { box-shadow: inset 2px 0 var(--text) }
+.order section,.order,.task { min-width: 0; grid-template-columns: minmax(0,1fr) }
+.order textarea:read-only { border: 0; background: none; padding: 0 }
+:is(.layers,.layer-list) li { display: flex; align-items: center; border-radius: 6px }
+:is(.layers,.layer-list) li.on { background: color-mix(in srgb,var(--accent) 12%,transparent); box-shadow: inset 2px 0 var(--accent) }
+:is(.layers,.layer-list) li.on .layer { color: var(--accent) }
+:is(.layers,.layer-list) .layer { min-width: 0; flex: 1; justify-content: start }
+:is(.layers,.layer-list) .off .layer { opacity: .55 }
+.layer i,.users li::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--c); flex: none }
+:is(.layers,.layer-list) button:not(.layer,.held) { opacity: .65 }
+.users:not(:empty) { padding: 8px; border-top: 1px solid var(--line); max-height: 35%; overflow: auto }
+.users summary,.users li { gap: 9px }
+.users li { display: flex; align-items: center; padding: 5px 10px; overflow-wrap: anywhere }
+.chat { flex: 1 }
+.chat li { padding: 6px 0 }
+.menu { max-height: calc(100% - 16px); overflow: auto }
+.menu button,.check,.range { min-height: var(--hit) }
+
+.editor .ctx:has(> #board-layers:only-child) { display: contents }
+#board-layers { position: fixed; inset: 76px var(--edge) auto auto; margin: 0; padding: 14px; width: min(320px,calc(100% - 16px)); max-height: calc(100% - 212px); background: var(--panel); border: 1px solid var(--line); border-radius: 14px; color: var(--text); box-shadow: var(--shadow) }
+#board-layers:popover-open { animation: arrive .16s var(--out) }
+#board-layers h2 { margin: 2px 6px 12px }
+.layer-list:empty::before,.layers:empty::before { content: "No layers"; color: var(--soft) }
+
+.editor .ctx button.on:not(.swatch) { background: var(--line) }
+.editor .palette button:has(svg) { width: 100% }
+.palette svg { max-width: 100% }
+.ctx .swatches,.picked .swatches { flex-wrap: wrap }
