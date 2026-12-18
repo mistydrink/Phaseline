@@ -1,73 +1,36 @@
-.strat { display: grid; grid-template: 52px minmax(0, 1fr) / 284px minmax(0, 1fr) 300px }
-.strat .bar { display: flex; grid-column: 1 / -1; align-items: center; gap: 2px; padding: 0 10px; border-bottom: 1px solid var(--line); background: var(--panel); overflow-x: auto; scrollbar-width: none }
-.strat .bar button,
-.strat .bar .link { display: flex; align-items: center; flex: none; gap: 6px; min-height: 38px; padding: 0 10px; border-radius: 7px; background: none; color: inherit; font-weight: 500; text-decoration: none }
-.strat .bar button:hover,
-.strat .bar .link:hover { background: var(--raise) }
-.strat .bar .primary { background: var(--accent); color: var(--on); min-height: 36px; padding: 0 14px }
-.strat .bar i { flex: none; width: 1px; height: 26px; margin: 0 8px; background: var(--line) }
-.strat .bar b { flex: 1 }
-.strat .bar .title { font-size: 16px }
-.strat .which { flex: none; max-width: 200px }
-.strat .left,
-.strat .right { display: flex; flex-direction: column; min-height: 0; background: var(--panel); overflow: hidden auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent }
-.strat .left { border-right: 1px solid var(--line) }
-.strat .right { border-left: 1px solid var(--line) }
-.strat aside h2 { flex: none; padding: 8px 14px; background: var(--raise); font-size: 14px; font-weight: 600 }
-.strat .paint { padding: 14px 12px 4px }
-.strat .paint .swatches { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 5px }
-.strat .paint .swatch { width: 100%; height: 26px }
-.strat .tools { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; padding: 10px 12px 14px }
-.strat .tools button { min-height: 44px; padding: 0 }
-.strat .ctx { display: grid; flex: none; align-content: start; gap: 12px; min-height: 90px; padding: 12px }
-.strat .ctx.arrive { animation: fade .18s }
-.strat .ctx .swatches { display: none }
-.strat .ctx .segment button { padding: 0 4px; font-size: 13px }
-.strat .locks button { font-size: 13px; gap: 5px; padding: 0 4px }
-.strat .chat { flex: 1 0 130px; padding: 10px 12px }
-.strat .users ul { max-height: 130px; padding: 8px 14px 12px; overflow: auto }
-.strat .users li { color: var(--c, var(--accent)) }
-.strat .tabs { display: flex; flex: none; gap: 2px; padding: 5px 6px; background: var(--raise) }
-.strat .tabs button { flex: 1; min-height: 32px; padding: 0 6px; background: none }
-.strat .tabs button:hover { background: var(--line) }
-.strat .tabs button.on { background: #000; color: var(--text) }
-.strat .phases,
-.strat .adjust,
-.strat .plan { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 14px; padding: 14px; animation: fade .18s }
-.strat .phases .row button { flex: 1 }
-.strat .slide .thumb { position: relative; display: block; width: 100%; min-height: 0; padding: 0; overflow: hidden; background: #000; outline: 2px solid transparent; transition: outline-color .15s }
-.strat .slide canvas { display: block; width: 100% }
-.strat .slide.on .thumb { outline-color: var(--accent) }
-.strat .slide .thumb::after { content: ""; position: absolute; right: 0; bottom: 0; left: 0; height: 4px; background: var(--accent); transform: scaleX(0); transform-origin: left }
-.strat.playing .slide.on .thumb::after { transform: scaleX(var(--run, 0)) }
-.strat .slide > div { display: flex; align-items: center; margin-top: 4px }
-.strat .slide input { flex: 1; width: 0; border-color: transparent; background: none; text-align: center }
-.strat .slide input:hover:not([readonly]) { border-color: var(--line) }
-.strat .slide > div button { min-height: 30px; padding: 0 6px; background: none }
-.strat .layers { padding: 8px; animation: fade .18s }
-.strat .layers li { display: flex; align-items: center; border-radius: 7px }
-.strat .layers li.on { background: var(--raise); box-shadow: inset 0 0 0 1px var(--accent) }
-.strat .layers li.off .layer { opacity: .45 }
-.strat .layers button { min-height: 36px; padding: 0 7px; background: none; color: var(--soft) }
-.strat .layers button:hover,
-.strat .layers .held { color: var(--accent) }
-.strat .layers .layer { flex: 1; min-width: 0; justify-content: flex-start; gap: 10px; color: var(--text) }
-.strat .layers .layer span { overflow: hidden; text-overflow: ellipsis }
-.strat .layers i { flex: none; width: 12px; height: 12px; border-radius: 3px; background: var(--c) }
-.strat .zoom { position: absolute; right: 14px; bottom: 14px; display: flex; gap: 2px; padding: 4px; border-radius: 9px; background: var(--panel); box-shadow: 0 0 0 1px var(--line) }
-.strat .zoom button { padding: 0 8px; background: none }
-.strat .zoom button:hover { background: var(--raise) }
-@media (max-width: 1280px) {
-  .strat .bar button:not(.primary) span { display: none }
+.strat { display: grid; grid-template-columns: 72px minmax(0,1fr) var(--rail); grid-template-rows: var(--bar) minmax(0,1fr); grid-template-areas: "head head head" "dock stage rail" }
+.strat .bar,.strat .share { grid-area: head; border-bottom: 1px solid var(--line); padding: 0 12px; gap: 6px }
+.strat .bar { z-index: 3 }
+.strat .share { justify-self: end; z-index: 4 }
+.strat .which { max-width: 14vw; background: var(--raise) }
+.strat .stage { grid-area: stage }
+.strat .dock { grid-area: dock; border-right: 1px solid var(--line); padding-top: 6px; overflow: hidden }
+.strat .tools { gap: 4px }
+.strat .tools button:has(svg) { width: 44px; border-radius: 5px }
+.strat .zoom { bottom: 14px; left: 88px; border-radius: 7px }
+.strat .rail,.strat .ctx { grid-area: rail; border-left: 1px solid var(--line) }
+.strat .drawer { display: contents }
+.strat .tabs { order: -1 }
+.strat .ctx { z-index: 3; position: relative; top: auto !important }
+@media (min-width: 761px) {
+  .strat .ctx { margin-top: calc(var(--hit) + 13px) }
+  .strat:has(.ctx:not([hidden],.empty):has(> :not(#board-layers)))[data-pane=phases] .phases { visibility: hidden }
 }
-@media (max-width: 1100px) {
-  .strat { grid-template-columns: 248px minmax(0, 1fr) 240px }
-  .strat .tabs button { padding: 0 2px; font-size: 13px }
-}
-@media (max-width: 760px) {
-  .strat { grid-template: 52px minmax(0, 1fr) 44vh / minmax(0, 1fr) }
-  .strat .stage { order: 1 }
-  .strat .left { order: 2; border: 0; border-top: 1px solid var(--line) }
-  .strat .tools { grid-template-columns: repeat(8, minmax(0, 1fr)) }
-  .strat .right { display: none }
-}
+.strat:has(.title[readonly]) [data-pane=image] { display: none }
+.strat:not([data-pane=phases]) .ctx { display: none }
+.strat .phases { display: grid; grid-template-columns: 1fr auto; grid-template-rows: auto minmax(0,1fr); padding: 8px 12px; gap: 6px; flex: 1 }
+.strat .phasebar::after { content: "Phases"; font-weight: 600; padding-left: 3px }
+.strat .list { grid-column: 1/-1; overflow: auto; padding: 3px; margin: 0 -3px; scrollbar-width: thin }
+.strat .slide { padding-bottom: 12px }
+.strat .phases .thumb { display: block; padding: 0; width: 100%; border-radius: 6px; overflow: hidden; background: var(--bg); outline: 1px solid var(--line) }
+.strat .slide.on .thumb,.strat .phases .thumb:focus-visible { outline: 2px solid var(--text); outline-offset: 1px }
+.strat .thumb canvas { display: block; width: 100%; aspect-ratio: 1.6 }
+.strat .thumb span { display: none }
+.strat .meta { margin-top: 5px }
+.strat .meta b,.strat .slide p { font-size: .8125rem; color: var(--soft); font-weight: 400 }
+.strat .meta input { flex: 1; background: transparent; border-color: transparent; font-weight: 500; padding: 4px }
+.strat .slide p { margin-left: 23px }
+.strat .meta button svg { width: 15px }
+.strat .plan,.strat .layers,.strat .adjust { flex: 1 }
+
+.strat .phases > [data-act=addphase] { grid-row: 1; grid-column: 2 }
