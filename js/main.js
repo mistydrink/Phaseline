@@ -1,16 +1,17 @@
 import { prefs, boards, ready, blank } from './store.js'
 import { start } from './start.js'
 import { home } from './home.js'
-import { editor } from './editor.js'
+import { editor, prepare } from './editor.js'
 import { nameDialog } from './dialogs.js'
 import { sweep } from './assets.js'
 import { versions } from './db.js'
+import { calm } from './motion.js'
 
 const root = document.getElementById('root')
 let session = null
 
 const swap = async (kind, fn) => {
-  if (!document.startViewTransition || !root.firstChild || document.hidden) return fn()
+  if (calm.matches || !document.startViewTransition || !root.firstChild || document.hidden) return fn()
   document.documentElement.dataset.go = kind
   const t = document.startViewTransition(fn)
   t.finished.catch(() => {}).finally(() => { delete document.documentElement.dataset.go })
@@ -33,7 +34,7 @@ const join = async (id, key) => {
 }
 
 const route = async () => {
-  await ready()
+  await Promise.all([ready(), prepare()])
   const [page, id, image] = location.hash.replace(/^#\/?/, '').split('/')
   if (session && page === 'b' && session.id === id) return session.look(image)
   for (const d of document.querySelectorAll('dialog')) d.close()
