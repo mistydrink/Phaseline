@@ -1,10 +1,16 @@
 const paths = {
+  logo: 'M2 16C4 21 10 18 12 12S20 3 22 8',
+  layers: 'M2 8l10-5 10 5-10 5zM2 12l10 5 10-5M2 16l10 5 10-5',
+  people: 'M9 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM2 20a7 6 0 0 1 14 0M16 5a3 3 0 0 1 0 6M17 14q5 1 5 6',
+  phases: 'M3 4h18v11H3zM5 19h14',
+  menu: 'M4 6h16M4 12h16M4 18h16',
+  down: 'M6 9l6 6 6-6',
   select: 'M6 3l13 9-6 1.5L10 20z',
   hand: 'M8 12V6a1.5 1.5 0 013 0v5V4.5a1.5 1.5 0 013 0V11V6a1.5 1.5 0 013 0v8c0 4-2 7-6 7-3 0-4.5-1.5-6-4l-2-4c1-1.5 2.5-1 3-.2z',
   sym: 'M3 6h18v12H3zM3 6l18 12M21 6L3 18',
   arrow: 'M5 19L19 5M10 5h9v9',
   line: 'M5 19L19 5',
-  pen: 'M4 19c2-9 5-13 7-12s-2 9 1 9 4-7 8-9',
+  pen: 'M3 21l2-6L17 3l4 4L9 19zM14 6l4 4M5 15l4 4',
   rect: 'M4 6h16v12H4z',
   ellipse: 'M12 5c5 0 9 3 9 7s-4 7-9 7-9-3-9-7 4-7 9-7z',
   poly: 'M5 6l13-2 2 11-9 5-7-6z',
@@ -45,4 +51,4 @@ const paths = {
 }
 
 export const icon = (name, size = 20) =>
-  `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[name]}"/></svg>`
+  `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[name]}"/></svg>`
