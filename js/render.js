@@ -1,5 +1,5 @@
 import { symbolBody, symbolBounds } from './symbols.js'
-import { box, curve, trim, offset, head, path, smooth } from './geometry.js'
+import { box, curve, trim, offset, head, path, smooth, grab } from './geometry.js'
 
 export const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
 
@@ -117,6 +117,22 @@ const bent = new Set(['arrow', 'line', 'axis', 'pl', 'bdy'])
 const boxed = new Set(['rect', 'ellipse', 'obj', 'aa', 'image', 'note'])
 export const isBent = type => bent.has(type)
 export const isBoxed = type => boxed.has(type)
+
+const sel = 'var(--sel, #ffd23f)'
+const grip = (h, z) => {
+  const r = grab(z)
+  const dot = h.kind === 'bend' ? `r="${5 / z}" style="fill:#0b0c0d;stroke:${sel}"` : `r="${6 / z}" style="fill:${sel};stroke:#0b0c0d"`
+  return `<g class="grip ${h.kind || 'corner'}" data-grip="${h.n}" style="cursor:${h.cursor || 'move'}"><circle cx="${h.p[0]}" cy="${h.p[1]}" r="${r}" fill="transparent"/><circle cx="${h.p[0]}" cy="${h.p[1]}" ${dot} class="dot" stroke-width="${2 / z}"/></g>`
+}
+
+export const marks = (item, pts, z, { color, handles = [] } = {}) => {
+  const stroke = color || sel
+  const free = bent.has(item.type)
+  const frame = free
+    ? `<path d="${path(curve(pts))}" class="${color ? 'theirs' : 'guide'}" fill="none" pointer-events="none" style="stroke:${stroke};stroke-opacity:${color ? 1 : 0.6}" stroke-width="${1.5 / z}"/>`
+    : (b => `<rect x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" class="${color ? 'theirs' : 'frame'}" fill="none" pointer-events="none" style="stroke:${stroke}" stroke-width="${1.5 / z}"/>`)(bounds(item, pts))
+  return frame + (color ? '' : handles.map(h => grip(h, z)).join(''))
+}
 
 export const bounds = (item, pts) => {
   if (item.type === 'sym') {
