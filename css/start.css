@@ -1,38 +1,26 @@
-.start { display: grid; grid-template-rows: auto 1fr; min-height: 100%; background: #000 }
-.start h1 { padding: 52px 24px 40px; font-size: clamp(30px, 4.4vw, 60px); font-weight: 600; line-height: 1.05; letter-spacing: -.025em; text-align: center; text-wrap: balance; animation: rise .5s var(--out) both }
-.choices { display: flex; border-top: 1px solid var(--line) }
-.choice { flex: 1 1 0; flex-direction: column; gap: 30px; min-width: 0; padding: 40px clamp(20px, 4vw, 72px) 56px; border-radius: 0; background: #000; white-space: normal; transition: flex-grow .45s var(--out), background-color .3s }
-.choice + .choice { border-left: 1px solid var(--line) }
-.choice:hover,
-.choice:focus-visible { flex-grow: 1.35; background: #0d0e0f }
-.choice:active:not(:disabled) { transform: none }
-.choice strong { font-size: clamp(22px, 2.4vw, 34px); font-weight: 600; transition: color .2s }
-.choice:hover strong { color: var(--accent) }
-.choice .shot { display: block; width: 100%; max-width: 860px; border-radius: 12px; overflow: hidden; box-shadow: 0 0 0 1px var(--line); animation: rise .6s .08s var(--out) both }
-.choice + .choice .shot { animation-delay: .16s }
-.choice svg { width: 100%; height: auto }
-.choice:focus-visible { outline: 3px solid var(--accent); outline-offset: -8px }
-.choice .bar rect { fill: #141618; stroke: #303438 }
-.choice .side path { fill: #111315 }
-.choice .cell rect { fill: #33383c }
-.choice .note { fill: #ffe27a }
-.choice .march { fill: none; stroke: #80e0ff; stroke-width: 7; stroke-dasharray: 1; animation: march 4s infinite cubic-bezier(.5, 0, .3, 1) }
-.choice .tip { fill: #80e0ff; animation: tip 4s infinite }
-.choice .unit { animation: go 4s infinite cubic-bezier(.5, 0, .3, 1); offset-path: path("M150 285C215 285 250 265 300 225"); offset-rotate: 0deg }
-.choice .unit path { fill: #80e0ff; stroke: #111; stroke-width: 1.5 }
-.choice .foe { fill: #ff8080; stroke: #111; stroke-width: 1.5 }
-@keyframes march { 0%, 5% { stroke-dashoffset: 1 } 35%, 90% { stroke-dashoffset: 0; opacity: 1 } 98%, 100% { stroke-dashoffset: 0; opacity: 0 } }
-@keyframes tip { 0%, 30% { opacity: 0 } 37%, 90% { opacity: 1 } 98%, 100% { opacity: 0 } }
-@keyframes go { 0%, 38% { offset-distance: 0% } 80%, 100% { offset-distance: 88% } }
+.start { min-height: 100%; display: grid; align-content: center; justify-items: center; padding: 36px 5vw; gap: clamp(24px,4vw,54px) }
+.start h1 { font-size: clamp(1.5rem,3vw,2.25rem); letter-spacing: -.035em; line-height: 1.2; text-align: center }
+.choices { width: min(100%,1260px); display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: clamp(16px,2vw,32px) }
+.choice { position: relative; overflow: hidden; border: 1px solid var(--line); border-radius: 16px; background: var(--panel); animation: arrive .22s var(--out) both }
+.choice:nth-child(2) { animation-delay: 65ms }
+.choice > button { width: 100%; height: 60px; border-radius: 0; background: none; font-size: 1.125rem; font-weight: 600; border-top: 1px solid var(--line) }
+.choice > button:active:not(:disabled) { transform: none }
+.choice > button::before { content:""; position: absolute; inset: 0; z-index: 10 }
+.choice:focus-within { outline: 2px solid var(--text); outline-offset: 3px }
+.shot { container-type: inline-size; width: 100%; aspect-ratio: 1.6; overflow: hidden; pointer-events: none }
+.shot .editor { width: 1280px; height: 800px; transform-origin: top left; transform: scale(calc(100cqw / 1280px)); --rail: 244px; --hit: 36px; --edge: 20px }
+.shot .board { display: grid; place-items: center; background-size: 18px 18px }
+.shot .board > .terrain { position: static }
+.shot .terrain { width: 100%; height: auto }
+.shot .miro .terrain { width: 73% }
+.shot .strat .board { background-image: none }
+.shot .strat .terrain { height: 100%; object-fit: cover }
+@media (hover:hover) and (pointer:fine) {
+  .choice:hover { border-color: var(--soft) }
+}
 @media (max-width: 760px) {
-  .start h1 { padding: 30px 20px 24px }
-  .choices { flex-direction: column }
-  .choice { gap: 14px; padding: 22px }
-  .choice + .choice { border-top: 1px solid var(--line); border-left: 0 }
-  .choice .shot { max-width: 420px }
+  .choices { grid-template-columns: minmax(0,1fr); max-width: 460px }
+  .choice > button { height: 48px; font-size: 1rem }
 }
-@media (prefers-reduced-motion: reduce) {
-  .choice .march,
-  .choice .tip,
-  .choice .unit { animation: none }
-}
+
+.shot .tools button.on { background: var(--line) }
