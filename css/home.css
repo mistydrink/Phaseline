@@ -72,3 +72,18 @@
 @media (hover:hover) and (pointer:fine) {
   .card a:hover canvas { outline-color: var(--soft); transform: translateY(-2px) }
 }
+
+.learn-link { color: var(--text); padding: 9px 12px; display:inline-flex; border:1px solid var(--line); border-radius:7px; text-decoration:none }
+.learn-link:hover { background:var(--raise) }
+.home main.lesson { max-width: 740px; line-height:1.65; font-size:1rem }
+.lesson section { margin:24px 0; padding-top:24px; border-top:1px solid var(--line) }
+.lesson h2 { font-size:1.2rem }
+.lesson p, .lesson li { margin-top:12px; color:var(--soft) }
+.lesson b { color:var(--text); font-weight:500 }
+.lesson ol { list-style:decimal; padding-left:1.25em }
+.lesson li::marker { color:var(--accent) }
+.practice { margin:22px 0; border:1px solid var(--line); background:var(--panel); border-radius:12px; overflow:hidden }
+.practice div { display:flex; flex-wrap:wrap; align-items:center; gap:6px; padding:12px; border-top:1px solid var(--line) }
+.practice button { min-height:40px; font-size:.9rem; padding:0 10px }
+.practice button[aria-pressed=true] { color:var(--accent); box-shadow:inset 0 0 0 1px currentColor }
+.practice .primary { margin-left:auto }

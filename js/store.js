@@ -70,7 +70,8 @@ const phase = (name, task = '', view = null) => ({ id: uid(), name, task, view }
 const frame = extra => ({ id: uid(), title: 'Untitled', star: false, at: Date.now(), order: Object.fromEntries(sections.map(s => [s, ''])), phases: [phase('Phase 1')], items: [], files: {}, ...extra })
 export const blank = () => frame()
 
-const sample = () => {
+// Original template used only to recognize old copies. Never write it to storage.
+const legacySample = () => {
   const items = [
     { type: 'image', src: 'assets/map.jpg', label: 'AO Sol', light: 1.15, lockPos: true, lockSize: true, k: { 0: [[0, 0], [1600, 942]] } },
     { type: 'obj', color: '#ffffff', w: 4, label: 'OBJ A', k: { 0: [[842, 552], [1038, 728]] } },
@@ -130,16 +131,18 @@ export const ready = () => starting ??= (async () => {
     localStorage.removeItem(key)
   }
   for (const key of Object.keys(localStorage)) if (key.startsWith(`${root}v:`) || key === `${root}index`) localStorage.removeItem(key)
-  if (!read('seeded', false)) {
-    if (!old.length && !(await db.all('boards')).length) await db.put('boards', sample())
-    write('seeded', true)
-  }
   navigator.storage?.persist?.().catch(() => {})
 })()
 
+// Ignore generated identifiers and timestamps, but retain all user changes.
+const fingerprint = board => JSON.stringify(board, (key, value) =>
+  key === 'id' || key === 'at' ? undefined : value)
+const visible = board => board?.id === 'recce-ftx' &&
+  fingerprint(board) === fingerprint(legacySample()) ? undefined : board
+
 export const boards = {
-  get: id => db.get('boards', id),
-  async all() { return (await db.all('boards')).sort((a, b) => b.at - a.at) },
+  get: async id => visible(await db.get('boards', id)),
+  async all() { return (await db.all('boards')).filter(visible).sort((a, b) => b.at - a.at) },
   save: board => db.put('boards', board),
   async remove(id) {
     await db.drop('boards', id)

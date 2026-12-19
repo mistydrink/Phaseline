@@ -22,7 +22,7 @@ const map = phase => {
 
 const preview = (node, mode) => {
   const strat = mode === 'strat'
-  const state = { strat, title:'RECCE FTX', images:[{id:'map',label:'Map'}], past:1 }
+  const state = { strat, title:'Board preview', images:[{id:'map',label:'Map'}], past:1 }
   node.innerHTML = editorShell({ chat:'', presenter:'' })
   const fill = (selector, html) => { node.querySelector(selector).innerHTML = html }
   fill('.stage', `<div class="board">${map(1)}</div>`)

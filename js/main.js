@@ -1,5 +1,6 @@
 import { prefs, boards, ready, blank } from './store.js'
 import { start } from './start.js'
+import { tutorial } from './tutorial.js'
 import { home } from './home.js'
 import { editor, prepare } from './editor.js'
 import { nameDialog } from './dialogs.js'
@@ -73,7 +74,8 @@ const route = async () => {
     if (board) session = editor(root, board, image)
     else {
       await saved
-      await home(root)
+      if (page === 'tutorial') tutorial(root)
+      else await home(root)
     }
   })
 }
