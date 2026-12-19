@@ -1,3 +1,4 @@
+import { calm } from './motion.js'
 import { resolve, host, middle, uid } from './store.js'
 import { body, bounds, isBent, isBoxed, esc, marks } from './render.js'
 import { box, curve, lerp, dist, angled, recognize, path, smooth, knobs } from './geometry.js'
@@ -5,7 +6,6 @@ import { take, release, blobOf, levels } from './assets.js'
 import { loadHeight, sight } from './los.js'
 
 const ns = 'http://www.w3.org/2000/svg'
-const calm = matchMedia('(prefers-reduced-motion: reduce)')
 const ease = t => t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v))
 const perPhase = new Set(['arrow', 'line', 'pen', 'rect', 'ellipse', 'poly', 'text'])
