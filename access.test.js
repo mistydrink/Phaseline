@@ -1,3 +1,4 @@
+import * as account from './api/account.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
@@ -15,7 +16,7 @@ const ip = '192.0.2.1'
 const id = '123456789012345678'
 const session = random()
 const cookie = sessionName + '=' + session
-Object.assign(process.env, { NODE_ENV: 'test', VERCEL: '', REDIS_URL: '', DISCORD_CLIENT_ID: '1',
+Object.assign(process.env, { DISCORD_LOGIN_WEBHOOK_URL: '', NODE_ENV: 'test', VERCEL: '', REDIS_URL: '', DISCORD_CLIENT_ID: '1',
   DISCORD_CLIENT_SECRET: random(), DISCORD_REDIRECT_URI: origin + '/api/callback' })
 
 function request(path, headers = {}, body) {
@@ -39,7 +40,7 @@ test('IP and Discord bans apply independently to direct pages and APIs', async (
       assert.match(body, /DM misty_drink on Discord to appeal\./)
       assert.doesNotMatch(body, /main\.js/)
     }
-    for (const handler of [boards.GET, boards.POST, boards.DELETE, image.POST, miro.GET]) {
+    for (const handler of [account.GET, account.POST, boards.GET, boards.POST, boards.DELETE, image.POST, miro.GET]) {
       const result = await handler(request('/', headers))
       assert.equal(result.status, 403)
       assert.equal(result.headers.get('cache-control'), 'no-store')
