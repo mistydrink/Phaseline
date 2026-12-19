@@ -25,6 +25,10 @@
   ],
   "rewrites": [
     {
+      "source": "/account",
+      "destination": "/api/account"
+    },
+    {
       "source": "/",
       "destination": "/api/page"
     },
