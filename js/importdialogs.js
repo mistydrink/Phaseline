@@ -1,3 +1,4 @@
+import { calm } from './motion.js'
 import { unpack, boards } from './store.js'
 import { add, encode, blobOf } from './assets.js'
 import { icon } from './icons.js'
@@ -16,7 +17,7 @@ const open = (title, body, cls = '') => {
     if (leaving) return
     leaving = true
     d.classList.add('out')
-    setTimeout(() => d.close(), matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 130)
+    setTimeout(() => d.close(), calm.matches ? 0 : 130)
   }
   d.querySelector('.close').onclick = d.leave
   d.addEventListener('mousedown', e => e.target === d && d.leave())
