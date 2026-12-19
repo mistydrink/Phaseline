@@ -3,6 +3,7 @@ import { affiliations } from './symbols.js'
 import { cleanItem, cleanLook, cleanPoints, cleanMeta, cleanPhases, isFile, sections } from './clean.js'
 import { decode, encode, blobOf } from './assets.js'
 import { box } from './geometry.js'
+import { scoped, current } from './prefs.js'
 
 const root = 'phaseline:'
 const read = (key, fallback) => {
@@ -19,11 +20,24 @@ const write = (key, value) => {
 }
 
 export const uid = () => Math.random().toString(36).slice(2, 10)
+const mine = (key, fallback) => {
+  const at = scoped(key)
+  const value = read(at, undefined)
+  if (value !== undefined || at === key) return value ?? fallback
+  const legacy = read(key, undefined)
+  if (legacy !== undefined) write(at, legacy)
+  return legacy ?? fallback
+}
 export const prefs = {
-  get ui() { return read('ui', null) },
-  set ui(v) { write('ui', v) },
-  get name() { return read('name', '') },
-  set name(v) { write('name', v) }
+  get ui() { return mine('ui', null) },
+  set ui(v) { write(scoped('ui'), v) },
+  get name() { return mine('name', '') || current().name },
+  set name(v) { write(scoped('name'), v) },
+  get board() { return current().board }
+}
+export const fresh = () => {
+  const made = blank()
+  return { board: made, path: `#/b/${made.id}${prefs.board === 'image' ? '/new' : ''}` }
 }
 
 export const resolve = (item, at) => {
