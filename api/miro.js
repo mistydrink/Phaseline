@@ -49,7 +49,7 @@ const capped = async response => {
 }
 
 const image = async (board, id, auth) => {
-  const meta = await fetch(`${base}${encodeURIComponent(board)}/resources/images/${id}?format=original&redirect=false`, { headers: { authorization: auth, accept: 'application/json' }, redirect: 'manual' })
+  const meta = await fetch(`${base}${encodeURIComponent(board)}/resources/images/${id}?format=original&redirect=false`, { headers: { authorization: auth, accept: 'application/json' }, redirect: 'manual', signal: AbortSignal.timeout(8000) })
   if (!meta.ok) return fail(meta.status)
   const { url } = await meta.json().catch(() => ({}))
   let target = new URL(url)
@@ -57,7 +57,7 @@ const image = async (board, id, auth) => {
   for (let hops = 0; ; hops++) {
     if (target.protocol !== 'https:' || !miroHost(target.hostname)) return fail(502)
     const headers = target.hostname === 'api.miro.com' ? { authorization: auth } : {}
-    file = await fetch(target, { headers, redirect: 'manual' })
+    file = await fetch(target, { headers, redirect: 'manual', signal: AbortSignal.timeout(8000) })
     if (![301, 302, 303, 307, 308].includes(file.status)) break
     await file.body?.cancel()
     const location = file.headers.get('location')
@@ -101,9 +101,10 @@ export async function GET(request) {
       if (!Object.hasOwn(pages, what)) return send({ error: 'bad' }, 400)
       url += `/${pages[what]}?limit=50${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`
     }
-    const r = await fetch(url, { headers: { authorization: auth, accept: 'application/json' }, redirect: 'manual' })
+    const r = await fetch(url, { headers: { authorization: auth, accept: 'application/json' }, redirect: 'manual', signal: AbortSignal.timeout(8000) })
     if (!r.ok) return fail(r.status)
-    return send(await r.text())
+    const body = await capped(r)
+    return body ? send(body) : fail(413)
   } catch {
     return fail(502)
   }

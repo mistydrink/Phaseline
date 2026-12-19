@@ -33,7 +33,7 @@ export const keep = async (db, id) => {
 export const allow = async (db, name, who, limit, seconds) => {
   const key = `phaseline:rate:${name}:${who}`
   const n = await db.incr(key)
-  if (n === 1) await db.expire(key, seconds)
+  if (n === 1 || n > limit && await db.pTTL(key) === -1) await db.expire(key, seconds)
   return n <= limit
 }
 

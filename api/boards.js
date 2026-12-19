@@ -1,10 +1,17 @@
 import { denied } from './_access.js'
+import { foreign } from './_origin.js'
 import { del } from '@vercel/blob'
 import { cleanOps } from '../js/clean.js'
 import { ready, redis, token, digest, matches, keyOf, chatOf, room, keep, allow, address, reply } from './_store.js'
 
 const most = 100
 const full = 22 * 1024 * 1024
+const blobHost = /^[a-z0-9-]+\.public\.blob\.vercel-storage\.com$/
+
+export const ownFile = (id, value) => {
+  const url = typeof value === 'string' ? URL.parse(value) : null
+  return url?.protocol === 'https:' && blobHost.test(url.hostname) && url.pathname.startsWith('/boards/' + id + '-')
+}
 
 export async function GET(request) {
   const block = await denied(request)
@@ -13,7 +20,7 @@ export async function GET(request) {
 }
 
 export async function POST(request) {
-  const block = await denied(request)
+  const block = await denied(request) || foreign(request)
   if (block) return block
   if (!ready()) return reply({ error: 'offline' }, 503)
   const text = await request.text()
@@ -41,7 +48,7 @@ export async function POST(request) {
 }
 
 export async function DELETE(request) {
-  const block = await denied(request)
+  const block = await denied(request) || foreign(request)
   if (block) return block
   if (!ready()) return reply({ error: 'offline' }, 503)
   const { id, owner } = await request.json().catch(() => ({}))
@@ -49,7 +56,7 @@ export async function DELETE(request) {
   const db = await redis()
   if (!matches(owner, await db.hGet(keyOf(id), 'owner'))) return reply({ error: 'denied' }, 403)
   const all = await db.hGetAll(keyOf(id))
-  const files = Object.entries(all).filter(([name]) => name.startsWith('m:file.')).map(([, v]) => JSON.parse(v)).filter(v => v.startsWith('https://'))
+  const files = Object.entries(all).filter(([name]) => name.startsWith('m:file.')).map(([, v]) => JSON.parse(v)).filter(v => ownFile(id, v))
   await db.publish(room(id), JSON.stringify({ end: true }))
   await Promise.all([db.del(keyOf(id)), db.del(chatOf(id)), db.zRem('phaseline:boards', id)])
   if (files.length) await del(files).catch(() => {})
