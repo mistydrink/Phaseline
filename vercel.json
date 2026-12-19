@@ -14,6 +14,27 @@
   },
   "headers": [
     {
+      "source": "/(.*)",
+      "headers": [
+        {
+          "key": "Content-Security-Policy",
+          "value": "default-src 'self'; script-src 'self' 'sha256-Guphg2Q/J+fivwfLLN2l/dJ0WqBtYKs2ukvYehLSXmM=' 'sha256-wEYZHyhsHrNMXP7U70D5nb4ILp6BQk+iSYKbZheK9pM='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://cdn.discordapp.com https://*.public.blob.vercel-storage.com; connect-src 'self' data: blob: https://*.public.blob.vercel-storage.com; form-action 'self' https://discord.com; frame-ancestors 'none'; base-uri 'none'; object-src 'none'"
+        },
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "strict-origin-when-cross-origin"
+        },
+        {
+          "key": "Permissions-Policy",
+          "value": "camera=(), microphone=(), geolocation=()"
+        }
+      ]
+    },
+    {
       "source": "/assets/(.*)",
       "headers": [
         {
