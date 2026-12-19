@@ -31,6 +31,18 @@ The ban bot should write only the ban prefixes above. Leave these application ke
 
 Global logout and deletion publish the revoked generation on phaseline:revoke. Neither operation removes board documents or bans. Login counts start at rollout. Existing profiles keep their original join date.
 
+## Retention and deletion
+
+Profiles and preferences have no automatic expiry. Account deletion removes both, the connected Miro grant, indexed notification markers and the session index. It deletes known sessions and revokes any remaining sessions. The browser clears cached account settings on that device. Encrypted Miro grants otherwise expire 60 days after authorization or refresh, or can be removed by disconnecting.
+
+The five-minute notification limit applies to Redis deduplication markers. Each new marker refreshes the index expiry. Webhook delivery is optional and best effort. Phaseline does not delete messages already posted to Discord.
+
+Deleting an account leaves local boards and shared boards intact. Deleting a library card removes the local board and its versions. Shared boards expire in Redis 60 days after creation or the last successful expiry refresh on a live join, including a viewer joining. A join also refreshes existing chat. Chat keeps the latest 50 messages, but a newly created chat list can lack an expiry until the next join.
+
+Uploaded images are public by URL. They persist independently of board expiry. Deleting a shared board with its owner key removes the board and chat and attempts to delete referenced images. Unreferenced images and failed deletions can leave public files behind. No scheduled cleanup sweep runs.
+
+See [Privacy and retention review](docs/security/privacy-retention.md) for evidence and outstanding decisions.
+
 ## Verification
 
-Run node --test access.test.js account.test.js for isolated checks with fake credentials, an in-memory store and mocked provider responses. These checks do not exercise deployed Redis transactions, distributed socket revocation or real webhook delivery. Verify those separately in staging with a test channel and two signed-in browsers.
+Run `node --test access.test.js account.test.js miro-auth.test.js` for isolated checks with fake credentials, an in-memory store and mocked provider responses. These checks do not exercise deployed Redis transactions, distributed socket revocation or real webhook delivery. Verify those separately in staging with a test channel and two signed-in browsers.
