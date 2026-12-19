@@ -1,4 +1,5 @@
-import { prefs, boards, blank, unpack, uid } from './store.js'
+import { prefs, boards, fresh, unpack, uid } from './store.js'
+import { avatar } from './account.js'
 import { icon } from './icons.js'
 import { esc } from './render.js'
 import { thumb } from './export.js'
@@ -80,7 +81,7 @@ export const home = async root => {
   root.innerHTML = `<div class="home">
     <header><a class="brand" href="#/boards">${icon('logo',28)}Phaseline</a>
       <label class="search">${icon('search', 18)}<input type="search" aria-label="Search boards" placeholder="Search"></label>
-      <div class="segment ui"><button type="button" data-ui="miro" class="${prefs.ui === 'miro' ? 'on' : ''}">Miro</button><button type="button" data-ui="strat" class="${prefs.ui === 'strat' ? 'on' : ''}">StratSketch</button></div></header>
+      <div class="segment ui"><button type="button" data-ui="miro" class="${prefs.ui === 'miro' ? 'on' : ''}">Miro</button><button type="button" data-ui="strat" class="${prefs.ui === 'strat' ? 'on' : ''}">StratSketch</button></div>${avatar()}</header>
     <main><div class="top"><h1>Boards</h1><div class="segment"><button type="button" data-only="0" class="on">All</button><button type="button" data-only="1">Starred</button></div>
       <button type="button" class="openfile" data-open>Open file</button>
       ${sources}
@@ -118,9 +119,9 @@ export const home = async root => {
       await boards.save({ ...structuredClone(from), id: uid(), title: `${from.title} copy`.slice(0, 80), star: false, at: Date.now() })
       draw(true)
     } else if ('new' in d) {
-      const made = blank()
-      await boards.save(made)
-      location.hash = `#/b/${made.id}`
+      const { board, path } = fresh()
+      await boards.save(board)
+      location.hash = path
     } else if (d.only) {
       only = d.only === '1'
       for (const x of root.querySelectorAll('[data-only]')) x.classList.toggle('on', x === b)
