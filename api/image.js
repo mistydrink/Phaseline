@@ -1,4 +1,5 @@
 import { denied } from './_access.js'
+import { foreign } from './_origin.js'
 import { put } from '@vercel/blob'
 import { ready, redis, matches, keyOf, allow, address, reply } from './_store.js'
 
@@ -9,7 +10,7 @@ const kinds = [
 ]
 
 export async function POST(request) {
-  const block = await denied(request)
+  const block = await denied(request) || foreign(request)
   if (block) return block
   if (!ready()) return reply({ error: 'offline' }, 503)
   const id = new URL(request.url).searchParams.get('b')
