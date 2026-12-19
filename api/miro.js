@@ -1,4 +1,6 @@
-import { denied } from './_access.js'
+import { access } from './_access.js'
+import { complete, miroToken, status } from './_miro.js'
+export { POST } from './_miro.js'
 import { address, allow, digest, ready, redis } from './_store.js'
 
 const base = 'https://api.miro.com/v2/boards/'
@@ -25,7 +27,7 @@ const send = (body, status = 200, type = 'application/json') => new Response(typ
   headers: { 'content-type': type, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer' }
 })
 
-const fail = status => send({ error: { 401: 'token', 403: 'token', 404: 'missing', 429: 'slow', 413: 'large' }[status] || 'offline' }, [401, 403, 404, 429, 413].includes(status) ? status : 502)
+const fail = status => send({ error: { 401: 'token', 403: 'permission', 404: 'missing', 429: 'slow', 413: 'large' }[status] || 'offline' }, [401, 403, 404, 429, 413].includes(status) ? status : 502)
 
 const capped = async response => {
   const size = Number(response.headers.get('content-length'))
@@ -70,11 +72,20 @@ const image = async (board, id, auth) => {
 }
 
 export async function GET(request) {
-  const block = await denied(request)
-  if (block) return block
+  const ctx = await access(request)
+  if (ctx.status !== 200) return send({ error: 'denied' }, ctx.status)
   if (request.method !== 'GET') return send({ error: 'method' }, 405)
   const query = new URL(request.url).searchParams
-  const auth = request.headers.get('authorization') || ''
+  if (query.has('state') || query.has('code') || query.has('error')) return complete(ctx, query)
+  if (query.get('action') === 'status') return status(ctx)
+  let auth = request.headers.get('authorization') || ''
+  if (!auth && request.headers.get('x-phaseline') === 'miro') {
+    try {
+      const token = await miroToken(ctx)
+      if (!token) return send({error: 'reconnect'}, 401)
+      auth = 'Bearer ' + token
+    } catch { return fail(502) }
+  }
   const board = query.get('board') || ''
   if (!/^Bearer [\w.~+/=-]{16,400}$/.test(auth) || !/^[\w=-]{4,40}$/.test(board)) return send({ error: 'bad' }, 400)
   try {

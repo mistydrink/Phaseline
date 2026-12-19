@@ -36,7 +36,7 @@ const server = http.createServer(async (req, res) => {
     if (['/api/account', '/account'].includes(path) && ['GET', 'POST'].includes(req.method)) return send(await account[req.method](request))
     if (path === '/api/live') return live.emit('request', req, res)
     if (path.startsWith('/api/') || path.startsWith('/local/')) {
-      if (path === '/api/miro') return await send(await miro.GET(request))
+      if (path === '/api/miro' && ['GET', 'POST'].includes(req.method)) return await send(await miro[req.method](request))
       if (path === '/api/boards' && ['GET', 'POST', 'DELETE'].includes(req.method)) return await send(await boards[req.method](request))
       const block = await denied(request)
       if (block) return await send(block)

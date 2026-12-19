@@ -1,6 +1,6 @@
 import { calm } from './motion.js'
 import { unpack, boards } from './store.js'
-import { add, encode, blobOf } from './assets.js'
+import { prepareImage, encode } from './assets.js'
 import { icon } from './icons.js'
 import { fromMiro, lost } from './miro.js'
 
@@ -46,7 +46,11 @@ const goodToken = v => /^[\w.~+/=-]{16,400}$/.test(String(v || '').trim())
 
 const limited = 'Miro is rate limiting. Try again in a minute'
 const problems = {
-  token: 'Token rejected',
+  token: 'Miro rejected this token',
+  permission: 'Miro denied access. Check the board permissions and connected team.',
+  reconnect: 'Reconnect Miro to continue.',
+  denied: 'Your Phaseline session expired. Reload to sign in.',
+  cap: 'This board is too large to preview. Export it as an image instead.',
   missing: 'Board not found',
   slow: limited,
   limited,
@@ -60,209 +64,265 @@ const pool = async (list, size, fn) => {
   }))
 }
 
-export const miroDialog = ({ onImage } = {}) => {
-  const d = open('Import from Miro', `<style>
-    .dialog.importer { max-width: none }
-    .dialog.importer .close { min-width: var(--hit) }
-    .importer .links a { transition: none }
-    @media (prefers-reduced-motion: reduce) {
-      .dialog.importer, .dialog.importer::backdrop, .importer * { animation: none !important; transition: none !important; transform: none !important }
-    }
-  </style><form class="miroin" novalidate>
-    <label class="slot"><span>Board link</span><input name="board" inputmode="url" autocomplete="off" spellcheck="false" autocapitalize="off" required><em class="bad" aria-live="polite"></em></label>
-    <label class="slot"><span>Access token</span><input name="token" type="password" autocomplete="off" spellcheck="false" autocapitalize="off" required></label>
-    <nav class="links"><a href="https://miro.com/app/settings/user-profile/apps" target="_blank" rel="noopener noreferrer">Get a token</a><a href="https://help.miro.com/hc/en-us/articles/360017572754-Board-export" target="_blank" rel="noopener noreferrer">Export as image</a></nav>
-    <p class="state" role="status" aria-live="polite"></p>
-    <button class="primary go" disabled>Import</button>
+const help = '<a href="https://help.miro.com/hc/en-us/articles/360017572754-Board-export" target="_blank" rel="noopener noreferrer">Export as image</a>'
+const action = async name => {
+  const response = await fetch('/api/miro?action=' + name, {
+    method: name === 'status' ? 'GET' : 'POST', cache: 'no-store',
+    headers: { 'x-phaseline': 'miro' }
+  })
+  if (!response.ok) throw Error('offline')
+  return response.json()
+}
+
+export const miroDialog = ({ onImage, result } = {}) => {
+  const d = open('Import from Miro', `<form class="miroin" novalidate>
+    <fieldset>
+      <div class="connection" hidden>
+        <button type="button" class="connect">Sign in with Miro</button>
+        <button type="button" class="disconnect" hidden>Disconnect</button>
+      </div>
+      <label class="slot"><span>Board link</span><input name="board" inputmode="url" autocomplete="off" spellcheck="false" required><em class="bad"></em></label>
+      <label class="slot manual"><span>Access token</span><input name="token" type="password" autocomplete="off" spellcheck="false"><em class="bad"></em></label>
+      <nav class="links"><a class="manual" href="https://miro.com/app/settings/user-profile/apps" target="_blank" rel="noopener noreferrer">Get a token</a>${help}</nav>
+    </fieldset>
+    <p class="state" role="status"></p>
+    <div class="review" hidden><strong></strong><ul></ul></div>
+    <button type="button" class="fallback" hidden>Import an image instead</button>
+    <button type="button" class="retry" hidden>Try again</button>
+    <button class="primary go" disabled>Preview</button>
   </form>`, 'small importer')
-  const form = d.querySelector('form')
+  const $ = selector => d.querySelector(selector)
+  const form = $('form')
   const link = form.elements.board
   const key = form.elements.token
-  const go = form.querySelector('.go')
-  const state = form.querySelector('.state')
-  const bad = form.querySelector('.bad')
-  const exportLink = form.querySelector('.links a:last-child')
-  if (onImage) {
-    exportLink.setAttribute('role', 'button')
-    exportLink.onclick = e => {
-      e.preventDefault()
-      d.addEventListener('close', () => onImage('image'), { once: true })
-      d.leave()
-    }
-    exportLink.onkeydown = e => {
-      if (e.key !== ' ') return
-      e.preventDefault()
-      if (!e.repeat) exportLink.click()
-    }
-  }
-  const retry = document.createElement('button')
-  retry.type = 'button'
-  retry.textContent = 'Try again'
-  const stop = new AbortController()
-  let busy = false
-  let made = null
-  let pending = null
-  let source = null
-  let failed = []
-  let summary = ''
-  let savedId = null
-  let auth = ''
-  d.addEventListener('close', () => {
-    stop.abort()
-    auth = ''
-    source = null
-    key.value = ''
-  })
-  const sync = () => { go.disabled = busy || (!pending && !savedId && !(boardId(link.value) && goodToken(key.value))) }
-  const check = () => {
-    const wrong = link.value.trim() && !boardId(link.value)
-    bad.textContent = wrong ? 'Not a Miro board link' : ''
-    link.toggleAttribute('aria-invalid', Boolean(wrong))
-  }
-  link.addEventListener('blur', check)
-  link.addEventListener('input', () => {
-    if (bad.textContent && boardId(link.value)) check()
-    sync()
-  })
-  key.addEventListener('input', sync)
+  const go = $('.go')
+  const state = $('.state')
+  const review = $('.review')
+  const retry = $('.retry')
+  const fallback = $('.fallback')
+  const connect = $('.connect')
+  const disconnect = $('.disconnect')
+  let connected = false
+  let controller, timer, meta, preview, source
+  let busy = true
+  let bytes = 0
 
-  const ask = async (board, auth, query) => {
-    const r = await fetch(`/api/miro?board=${encodeURIComponent(board)}&${query}`, { headers: { authorization: auth }, cache: 'no-store', signal: stop.signal })
-    if (!r.ok) {
-      const { error } = await r.json().catch(() => ({}))
-      const known = Object.hasOwn(problems, error) || error === 'large'
-      throw new Error(known ? error : 'offline')
-    }
-    return r
+  const reset = () => {
+    clearTimeout(timer)
+    controller?.abort()
+    controller = new AbortController()
+    meta = preview = source = null
+    bytes = 0
+    review.hidden = retry.hidden = fallback.hidden = go.disabled = true
+    state.textContent = ''
+    go.textContent = 'Preview'
   }
-  const every = async (board, auth, path, seen) => {
-    const out = []
+  const leave = d.leave
+  d.leave = () => { reset(); leave() }
+  d.addEventListener('close', () => { reset(); key.value = '' })
+  const setBusy = value => {
+    busy = value
+    $('fieldset').disabled = value
+    retry.disabled = value
+    go.disabled = value || !meta || (preview && !preview.kept)
+  }
+  const mode = data => {
+    connected = data.connected
+    $('.connection').hidden = !data.enabled
+    disconnect.hidden = !connected
+    connect.textContent = connected ? 'Reconnect Miro' : 'Sign in with Miro'
+    for (const el of d.querySelectorAll('.manual')) el.hidden = connected
+    if (connected) key.value = ''
+    setBusy(false)
+  }
+  const ask = async (query, signal) => {
+    const headers = connected ? { 'x-phaseline': 'miro' } : { authorization: 'Bearer ' + key.value.trim() }
+    const response = await fetch('/api/miro?board=' + encodeURIComponent(boardId(link.value)) + '&' + query,
+      { headers, signal, cache: 'no-store' })
+    if (!response.ok) {
+      const { error } = await response.json().catch(() => ({}))
+      if (connected && error === 'token') throw Error('reconnect')
+      throw Error(Object.hasOwn(problems, error) || error === 'large' ? error : 'offline')
+    }
+    return response
+  }
+  const invalid = (input, message) => {
+    input.toggleAttribute('aria-invalid', Boolean(message))
+    input.nextElementSibling.textContent = message
+  }
+  const validate = () => {
+    reset()
+    const id = boardId(link.value)
+    const good = connected || goodToken(key.value)
+    invalid(link, link.value.trim() && !id ? 'Not a Miro board link' : '')
+    invalid(key, key.value.trim() && !good ? 'Check the access token format' : '')
+    if (busy || !id || !good) return
+    const { signal } = controller
+    state.textContent = 'Checking board access…'
+    timer = setTimeout(async () => {
+      try {
+        const board = await (await ask('path=board', signal)).json()
+        if (signal.aborted) return
+        meta = board
+        state.textContent = 'Ready to preview ' + (board.name || 'this board')
+        go.disabled = false
+      } catch (e) {
+        if (signal.aborted) return
+        state.textContent = problems[e.message] || problems.offline
+        retry.hidden = false
+        if (e.message === 'token') key.setAttribute('aria-invalid','true')
+      }
+    }, 600)
+  }
+  link.oninput = key.oninput = validate
+  connect.onclick = async () => {
+    reset()
+    setBusy(true)
+    const { signal } = controller
+    try {
+      const { url } = await action('connect')
+      if (signal.aborted) return
+      try { sessionStorage.setItem('miro-board', boardId(link.value) || '') } catch {}
+      location.assign(url)
+    } catch {
+      setBusy(false)
+      validate()
+      state.textContent = 'Could not connect to Miro. Try again.'
+    }
+  }
+  disconnect.onclick = async () => {
+    reset()
+    setBusy(true)
+    try {
+      await action('disconnect')
+      mode({enabled:true, connected:false})
+      validate()
+      state.textContent = 'Miro disconnected from Phaseline.'
+    } catch { setBusy(false); state.textContent = 'Could not disconnect. Try again.' }
+  }
+  fallback.onclick = () => {
+    d.addEventListener('close', () => onImage('image'), { once:true })
+    d.leave()
+  }
+  const every = async (path, signal) => {
+    const rows = []
     let cursor = ''
     for (let n = 0; n < 200; n++) {
-      const page = await (await ask(board, auth, `path=${path}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`)).json()
-      out.push(...(page.data || []))
-      seen(out.length)
-      if (!page.cursor || out.length >= 6000) break
+      const page = await (await ask('path=' + path + '&cursor=' + encodeURIComponent(cursor), signal)).json()
+      rows.push(...(page.data || []))
+      signal.throwIfAborted()
+      state.textContent = 'Checking ' + rows.length + ' ' + path
+      if (!page.cursor) return rows
+      if (rows.length >= 6000) break
       cursor = page.cursor
     }
-    return out
+    throw Error('cap')
   }
-
-  const read = async board => {
-    state.textContent = 'Reading board'
-    const meta = await (await ask(board, auth, 'path=board')).json()
-    const items = await every(board, auth, 'items', n => { state.textContent = 'Reading ' + n + ' items' })
-    const connectors = await every(board, auth, 'connectors', n => { state.textContent = 'Reading ' + (items.length + n) + ' items' })
-    failed = items.filter(i => i.type === 'image').map(i => i.id)
-    return { board: meta, items, connectors, images: Object.create(null), assets: {} }
-  }
-
-  const build = async board => {
-    const { items, images, assets } = source
-    const ids = new Set(failed)
-    const pictures = items.filter(i => ids.has(i.id) && i.type === 'image')
-    failed = []
-    let done = 0
-    const progress = () => { state.textContent = 'Saving images ' + done + '/' + pictures.length }
-    if (pictures.length) progress()
-    await pool(pictures, 3, async i => {
+  const inspect = async signal => {
+    if (!source) {
+      const items = await every('items', signal)
+      const connectors = await every('connectors', signal)
+      source = { board:meta, items, connectors, images:Object.create(null), assets:{} }
+    }
+    const data = source
+    const list = data.items.filter(i => i.type === 'image' && data.images[i.id] === undefined)
+    let count = 0
+    await pool(list, 3, async i => {
+      signal.throwIfAborted()
       const id = String(i.data?.imageUrl || '').match(/images\/(\d+)/)?.[1]
       try {
-        if (!id) throw new Error('bad')
-        const { src } = await add(await (await ask(board, auth, 'image=' + id)).blob())
-        assets[src.slice(6)] = await encode(await blobOf(src))
-        images[i.id] = src
-      } catch (error) {
-        if (stop.signal.aborted) throw error
-        failed.push(i.id)
-        if (error.message === 'large') images[i.id] = null
+        if (!id) throw Error('bad')
+        const file = await (await ask('image=' + id, signal)).blob()
+        const { blob } = await prepareImage(file)
+        signal.throwIfAborted()
+        bytes += blob.size
+        if (bytes > 64 * 1024 * 1024) throw Error('cap')
+        const name = 'img' + data.items.indexOf(i)
+        data.assets[name] = await encode(blob)
+        data.images[i.id] = 'asset:' + name
+      } catch (e) {
+        if (signal.aborted || ['cap','token','reconnect','denied','limited','slow'].includes(e.message)) throw e
+        if (e.message === 'large') data.images[i.id] = null
       }
-      done++
-      progress()
+      signal.throwIfAborted()
+      state.textContent = 'Checking images ' + (++count) + '/' + list.length
     })
-    const { raw, kept, skipped } = fromMiro(source)
-    const boardDoc = await unpack({ ...raw, assets })
-    if (!boardDoc) throw new Error('unpack')
-    if (savedId) boardDoc.id = savedId
-    const note = lost({ ...skipped, image: 0, large: 0 })
-    const loss = failed.length ? failed.length + (failed.length === 1 ? ' image failed.' : ' images failed.') : ''
-    summary = [loss, note].filter(Boolean).join(' ')
-    if (summary) summary = `Imported ${kept} ${kept === 1 ? 'item' : 'items'}. ${summary}`
-    return boardDoc
-  }
-
-  const enter = () => {
-    d.leave()
-    location.hash = '#/b/' + made.id
-  }
-
-  const finish = (message, action) => {
-    busy = false
-    form.classList.remove('busy')
-    state.textContent = message
-    go.textContent = action
-    sync()
-    go.focus()
-  }
-
-  const run = async () => {
-    if (busy || go.disabled) return
-    busy = true
-    made = null
-    retry.remove()
-    form.classList.add('busy')
-    link.readOnly = key.readOnly = true
-    sync()
-    go.textContent = 'Importing'
-    if (!pending) {
-      const board = boardId(link.value)
-      try {
-        if (!source) {
-          if (!auth) auth = 'Bearer ' + key.value.trim()
-          source = await read(board)
-        }
-        pending = await build(board)
-      } catch (error) {
-        if (stop.signal.aborted) return
-        const message = source ? 'Could not import the board. Try again' : problems[error.message] || problems.offline
-        source = null
-        if (!savedId) {
-          auth = ''
-          link.readOnly = key.readOnly = false
-        }
-        finish(message, 'Try again')
-        return
-      }
+    signal.throwIfAborted()
+    preview = fromMiro(data)
+    const { raw, kept, skipped } = preview
+    review.hidden = false
+    $('.review strong').textContent = kept + (kept === 1 ? ' item ready' : ' items ready')
+    const ul = $('.review ul')
+    ul.replaceChildren()
+    const row = message => {
+      const li = document.createElement('li')
+      li.textContent = message
+      ul.append(li)
+      return li
     }
-    if (stop.signal.aborted) return
-    state.textContent = 'Saving board'
+    for (const [type,n] of Object.entries(skipped)) if (n) {
+      const li = row(lost({[type]:n}).replace('Skipped ', 'Will skip '))
+      if (type === 'large') li.insertAdjacentHTML('beforeend', ' ' + help)
+    }
+    if (raw.items.length > kept) row('Will skip ' + (raw.items.length - kept) + ' items over the 4,000 item limit.')
+    state.textContent = ul.children.length ? 'Review before importing' : 'Nothing will be skipped.'
+    fallback.hidden = !onImage || !(skipped.image || skipped.large)
+    retry.hidden = !skipped.image
+    retry.textContent = 'Retry missing images'
+    go.textContent = 'Import'
+  }
+  async function run() {
+    if (busy || !meta || !d.open) return
+    setBusy(true)
+    retry.hidden = fallback.hidden = true
+    const {signal} = controller
     try {
-      await boards.save(pending)
-    } catch {
-      if (!stop.signal.aborted) finish('Could not save the board. Try again', 'Try again')
-      return
+      if (!preview) {
+        state.textContent = 'Preparing preview…'
+        await inspect(signal)
+      } else if (preview.kept) {
+        state.textContent = 'Saving board…'
+        const board = await unpack({ ...preview.raw, assets:source.assets })
+        signal.throwIfAborted()
+        if (!board) throw Error('save')
+        await boards.save(board)
+        if (signal.aborted) return
+        d.leave()
+        location.hash = '#/b/' + board.id
+      }
+    } catch (e) {
+      if (signal.aborted) return
+      if (!preview) {
+        reset()
+        retry.hidden = false
+        retry.textContent = 'Check again'
+      }
+      state.textContent = problems[e.message] || (preview ? 'Could not save. Try again.' : problems.offline)
+    } finally {
+      if (d.open) setBusy(false)
     }
-    if (stop.signal.aborted) return
-    made = pending
-    pending = null
-    savedId = made.id
-    key.value = ''
-    if (!failed.length) {
-      auth = ''
-      source = null
+  }
+  retry.onclick = () => {
+    if (!meta) return validate()
+    preview = null
+    review.hidden = true
+    run()
+  }
+  form.onsubmit = e => { e.preventDefault(); if (!go.disabled) run() }
+  reset()
+  setBusy(true)
+  action('status').catch(() => ({ enabled:false, connected:false })).then(data => {
+    if (!d.open || d.classList.contains('out')) return
+    mode(data)
+    if (result) {
+      try {
+        link.value = sessionStorage.getItem('miro-board') || ''
+        sessionStorage.removeItem('miro-board')
+      } catch {}
+      if (result === 'connected' && connected) validate()
+      else state.textContent = 'Miro was not connected. Try signing in again.'
     }
-    if (!summary) return enter()
-    form.classList.add('done')
-    if (failed.length) go.before(retry)
-    finish(summary, 'Open board')
-  }
-
-  retry.onclick = run
-  form.onsubmit = e => {
-    e.preventDefault()
-    if (made) enter()
-    else run()
-  }
-  link.focus()
+    link.focus()
+  })
   return d
 }

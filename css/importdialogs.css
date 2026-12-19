@@ -23,3 +23,13 @@
 @media (hover: hover) and (pointer: fine) {
   .miroin .links a:hover { color: var(--text); text-decoration-color: currentColor }
 }
+
+.dialog.importer { width:min(460px,calc(100vw - 28px)); max-width:none }
+.miroin fieldset { display:grid; min-width:0; gap:14px; margin:0; padding:0; border:none }
+.miroin .connection { display:flex; flex-wrap:wrap; gap:8px }
+.miroin .connect { flex:1; background:#ffd23f; color:#111; min-height:42px }
+.miroin .review { padding:14px; border:1px solid var(--line); border-radius:9px }
+.miroin .review li { color:var(--soft); margin-top:6px; font-size:14px }
+.miroin .review a { color:var(--accent) }
+.miroin .state { overflow-wrap:anywhere }
+.miroin [hidden] { display:none !important }

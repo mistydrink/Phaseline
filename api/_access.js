@@ -33,7 +33,8 @@ export class InMemoryBanStore {
     const until = KEEPTTL ? this.records.get(key)?.until : EX && Date.now() + EX * 1000
     const row = { value, until: until ?? Infinity }
     this.records.set(key, row)
-    if (Number.isFinite(row.until)) setTimeout(() => {
+    // Longer TTLs are checked lazily by get(). Node clamps overflowing timers to 1 ms.
+    if (row.until - Date.now() <= 2147483647) setTimeout(() => {
       if (this.records.get(key) === row) this.records.delete(key)
     }, row.until - Date.now()).unref()
     return 'OK'

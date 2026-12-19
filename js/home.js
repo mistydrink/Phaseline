@@ -138,4 +138,10 @@ export const home = async root => {
     }
   }
   draw()
+  if (location.hash.startsWith('#/miro/')) {
+    const result = location.hash.split('/')[2]
+    history.replaceState(null, '', '#/boards')
+    const { miroDialog } = await import('./importdialogs.js')
+    if (root.querySelector('.home .cards')) miroDialog({ onImage: importImage, result })
+  }
 }

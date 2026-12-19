@@ -82,7 +82,7 @@ async function update({ db, id, record, secret }, body) {
       if (deleting) {
         if (profile?.username !== body.username) return 400
         const keys = (await client.sMembers(notify)).filter(k => k.startsWith('phaseline:notify:' + id + ':'))
-        tx.del([key, prefsKey(id), notify, ...keys])
+        tx.del([key, prefsKey(id), 'phaseline:miro:' + id, notify, ...keys])
       }
       const hashes = await client.sMembers(sessions)
       tx.incr(gen)

@@ -13,12 +13,17 @@ const draw = async (source, w, h, type = 'image/webp', quality = 0.86) => {
   return c.convertToBlob({ type, quality })
 }
 
-export const add = async (file, { most = 2600, exact = false } = {}) => {
+export const prepareImage = async (file, { most = 2600, exact = false } = {}) => {
   const bitmap = await createImageBitmap(file)
   const { width, height } = bitmap
   const s = Math.min(1, most / Math.max(width, height))
   const blob = await draw(bitmap, Math.round(width * s), Math.round(height * s), exact ? 'image/png' : 'image/webp')
   bitmap.close()
+  return { blob, width, height }
+}
+
+export const add = async (file, options) => {
+  const { blob, width, height } = await prepareImage(file, options)
   const key = id()
   await db.put('blobs', blob, key)
   return { src: `asset:${key}`, w: width, h: height }

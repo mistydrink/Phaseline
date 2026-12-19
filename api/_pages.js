@@ -61,13 +61,13 @@ const documents = {
 <h2>Discord sign-in</h2>
 <p>[Legal entity] stores your Discord ID, username, display name, avatar identifier and sign-in times to identify your account. Sign-in times are your first, previous and most recent sign-in and how many times you have signed in. We use Discord&rsquo;s identify permission and discard the access token after retrieving your profile.</p>
 <h2>Sign-in notifications</h2>
-<p>Every successful sign-in sends an administrative notification to a restricted Discord channel. It contains your Discord username, Discord ID, avatar and sign-in times. Only Phaseline administrators can read that channel.</p>
+<p>Every successful sign-in sends an administrative notification to a Discord channel. It contains your Discord username, Discord ID, avatar and sign-in times. Anyone with access to that channel can read these notifications.</p>
 <h2>Account settings</h2>
 <p>We store the Phaseline display name you choose and your preferences: starting board type, interface, shortcut hints and reduced motion. A copy is kept in your browser.</p>
 <h2>Security and access</h2>
 <p>We use your IP address to limit requests and check access. We store IP addresses and Discord IDs for bans. A browser cookie links you to your session for up to seven days. For each session we keep its start and expiry time and a coarse device label made of the browser and operating system names, never the full browser details.</p>
 <h2>Boards and imports</h2>
-<p>Local boards stay in your browser. Sharing sends board content and chat to the service. A Miro import uses the token you provide to read your board and images. We do not save that token.</p>
+<p>Local boards stay in your browser. Sharing sends board content and chat to the service. Miro imports read the board and its images to prepare your preview. We do not save manually entered tokens. If you connect Miro, we store encrypted credentials on the server for up to 60 days after authorization or refresh. Disconnect in the Miro import dialog or delete your account to remove them. You can also revoke access in Miro.</p>
 <h2>Retention and deletion</h2>
 <p>We keep account and ban records for [retention period]. You can delete your account from Account Settings. Deleting removes your profile, preferences and sessions and signs you out everywhere. Ban records are kept after deletion so restrictions still apply. To appeal a ban, DM misty_drink on Discord.</p>`]
 }
