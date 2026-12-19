@@ -82,8 +82,8 @@ export const miroDialog = ({ onImage, result } = {}) => {
         <button type="button" class="disconnect" hidden>Disconnect</button>
       </div>
       <label class="slot"><span>Board link</span><input name="board" inputmode="url" autocomplete="off" spellcheck="false" required><em class="bad"></em></label>
-      <label class="slot manual"><span>Access token</span><input name="token" type="password" autocomplete="off" spellcheck="false"><em class="bad"></em></label>
-      <nav class="links"><a class="manual" href="https://miro.com/app/settings/user-profile/apps" target="_blank" rel="noopener noreferrer">Get a token</a>${help}</nav>
+      <details class="manual"><summary>Use an access token instead</summary><label class="slot"><span>Access token</span><input name="token" type="password" autocomplete="off" spellcheck="false"><em class="bad"></em></label>
+      <nav class="links"><a href="https://miro.com/app/settings/user-profile/apps" target="_blank" rel="noopener noreferrer">Get a token</a></nav></details>\n      <nav class="links">${help}</nav>
     </fieldset>
     <p class="state" role="status"></p>
     <div class="review" hidden><strong></strong><ul></ul></div>
@@ -133,6 +133,7 @@ export const miroDialog = ({ onImage, result } = {}) => {
     connect.textContent = connected ? 'Reconnect Miro' : 'Sign in with Miro'
     for (const el of d.querySelectorAll('.manual')) el.hidden = connected
     if (connected) key.value = ''
+    if (!data.enabled) $('.manual').open = true
     setBusy(false)
   }
   const ask = async (query, signal) => {
@@ -175,6 +176,12 @@ export const miroDialog = ({ onImage, result } = {}) => {
     }, 600)
   }
   link.oninput = key.oninput = validate
+  $('.manual').ontoggle = () => {
+    if (!$('.manual').open && key.value) {
+      key.value = ''
+      validate()
+    }
+  }
   connect.onclick = async () => {
     reset()
     setBusy(true)

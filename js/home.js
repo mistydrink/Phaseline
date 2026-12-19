@@ -69,7 +69,7 @@ const bindSources = root => {
 export const home = async root => {
   let only = false
   let find = ''
-  let list = await boards.all()
+  let list = await boards.listed()
   const shown = () => list.filter(b => (!only || b.star) && b.title.toLowerCase().includes(find))
   const cards = () => shown().map((b, n) => `<article class="card" style="--n:${n}">
       <a href="#/b/${b.id}"><canvas width="480" height="300" data-thumb="${b.id}"></canvas><strong>${esc(b.title)}</strong></a>
@@ -88,7 +88,7 @@ export const home = async root => {
       <button type="button" class="primary" data-new>${icon('plus', 18)}<span>New board</span></button></div><div class="cards" aria-live="polite"></div></main><input type="file" accept=".phaseline,application/json" hidden></div>`
   bindSources(root)
   const draw = async fresh => {
-    if (fresh) list = await boards.all()
+    if (fresh) list = await boards.listed()
     const box = root.querySelector('.cards')
     if (!box) return
     box.innerHTML = cards()

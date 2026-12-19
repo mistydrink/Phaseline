@@ -33,3 +33,5 @@
 .miroin .review a { color:var(--accent) }
 .miroin .state { overflow-wrap:anywhere }
 .miroin [hidden] { display:none !important }
+.miroin summary { cursor:pointer; color:var(--soft); font-size:14px; padding:6px 0 }
+.miroin .manual[open] summary { margin-bottom:8px }

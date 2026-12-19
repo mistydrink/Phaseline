@@ -1,5 +1,4 @@
 import * as db from './db.js'
-import { affiliations } from './symbols.js'
 import { cleanItem, cleanLook, cleanPoints, cleanMeta, cleanPhases, isFile, sections } from './clean.js'
 import { decode, encode, blobOf } from './assets.js'
 import { box } from './geometry.js'
@@ -70,34 +69,6 @@ const phase = (name, task = '', view = null) => ({ id: uid(), name, task, view }
 const frame = extra => ({ id: uid(), title: 'Untitled', star: false, at: Date.now(), order: Object.fromEntries(sections.map(s => [s, ''])), phases: [phase('Phase 1')], items: [], files: {}, ...extra })
 export const blank = () => frame()
 
-// Original template used only to recognize old copies. Never write it to storage.
-const legacySample = () => {
-  const items = [
-    { type: 'image', src: 'assets/map.jpg', label: 'AO Sol', light: 1.15, lockPos: true, lockSize: true, k: { 0: [[0, 0], [1600, 942]] } },
-    { type: 'obj', color: '#ffffff', w: 4, label: 'OBJ A', k: { 0: [[842, 552], [1038, 728]] } },
-    { type: 'pl', color: '#ffffff', w: 4, label: 'PL 1', k: { 0: [[596, 180], [626, 470], [588, 850]] } },
-    { type: 'axis', color: '#80e0ff', w: 34, head: 52, k: { 1: [[330, 800], [560, 790], [815, 690]] } },
-    ...[
-      ['inf', 'hostile', 'squad', { 0: [[940, 640]], 2: [[1120, 590]] }],
-      ['inf', 'hostile', 'team', { 0: [[790, 430]], 1: [[880, 480]], 2: [[1230, 470]] }],
-      ['recon', 'friend', 'squad', { 0: [[300, 330]], 1: [[760, 250]], 2: [[1010, 330]] }],
-      ['inf', 'friend', 'platoon', { 0: [[270, 790]], 1: [[650, 765]], 2: [[850, 690]] }],
-      ['mortar', 'friend', 'section', { 0: [[330, 620]], 1: [[470, 650]] }]
-    ].map(([unit, aff, ech, k]) => ({ type: 'sym', unit, aff, ech, color: affiliations[aff].color, k }))
-  ].map((i, z) => cleanItem({ ...i, z, on: z ? 'map' : undefined }, z ? uid() : 'map'))
-  return frame({
-    id: 'recce-ftx',
-    title: 'RECCE FTX',
-    star: true,
-    items,
-    phases: [
-      phase('Phase 1', 'Recon moves up the north road. Infantry steps off from the west.', [800, 470, 1700]),
-      phase('Phase 2', 'Infantry crosses PL 1. Recon sets an OP above the town.', [780, 480, 1150]),
-      phase('Phase 3', 'Infantry assaults OBJ A under mortar fire.', [930, 600, 800])
-    ]
-  })
-}
-
 const upgrade = async old => {
   const names = new Map()
   for (const [key, data] of Object.entries(old.assets || {})) if (await decode(data, key).catch(() => false)) names.set(key, key)
@@ -134,15 +105,13 @@ export const ready = () => starting ??= (async () => {
   navigator.storage?.persist?.().catch(() => {})
 })()
 
-// Ignore generated identifiers and timestamps, but retain all user changes.
-const fingerprint = board => JSON.stringify(board, (key, value) =>
-  key === 'id' || key === 'at' ? undefined : value)
-const visible = board => board?.id === 'recce-ftx' &&
-  fingerprint(board) === fingerprint(legacySample()) ? undefined : board
-
 export const boards = {
-  get: async id => visible(await db.get('boards', id)),
-  async all() { return (await db.all('boards')).filter(visible).sort((a, b) => b.at - a.at) },
+  get: id => db.get('boards', id),
+  async all() { return (await db.all('boards')).sort((a, b) => b.at - a.at) },
+  // Keep old content and attachments recoverable by direct link. A rename restores the card.
+  async listed() {
+    return (await boards.all()).filter(b => b.id !== 'recce-ftx' || b.title !== 'RECCE FTX' || b.live)
+  },
   save: board => db.put('boards', board),
   async remove(id) {
     await db.drop('boards', id)
