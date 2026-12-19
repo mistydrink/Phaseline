@@ -10,4 +10,27 @@ Use the same Redis database. Set phaseline:ban:ip:<address> or phaseline:ban:dis
 
 OAuth transactions expire after five minutes and sessions after seven days. Account profiles live at phaseline:user:<id>. Profiles and permanent bans have no automatic expiry. Complete the legal entity and retention fields in api/_pages.js and align deletion procedures with the policy before publishing.
 
-Run node --test access.test.js for isolated checks using fake credentials and mocked provider responses.
+## DISCORD_LOGIN_WEBHOOK_URL
+
+Create a Discord webhook in a private admin channel and copy its URL. In Vercel project settings add DISCORD_LOGIN_WEBHOOK_URL to Production as a server-only Sensitive environment variable. Redeploy the production build. Use a separate test webhook for non-production or leave the variable unset to disable notifications. Never expose the URL to the client or logs. No other new environment variables are required.
+
+## Account storage
+
+The ban bot should write only the ban prefixes above. Leave these application keys alone.
+
+| Redis key | Contents |
+| --- | --- |
+| phaseline:user:<id> | Discord identity, Phaseline name and login history summary |
+| phaseline:prefs:<id> | Board, interface, hints and motion preferences |
+| phaseline:session:<digest> | Seven-day session, upgraded from a bare Discord ID without extending expiry |
+| phaseline:sessions:<id> | Set of session digests, pruned on account reads |
+| phaseline:generation:<id> | Persistent revocation counter, retained after deletion to invalidate unindexed sessions |
+| phaseline:notify:<id>:<digest> | Five-minute login notification deduplication marker |
+| phaseline:notifications:<id> | Short-lived set of notification keys for deletion |
+| phaseline:rate:account:<id> | Account write limit, retained through deletion |
+
+Global logout and deletion publish the revoked generation on phaseline:revoke. Neither operation removes board documents or bans. Login counts start at rollout. Existing profiles keep their original join date.
+
+## Verification
+
+Run node --test access.test.js account.test.js for isolated checks with fake credentials, an in-memory store and mocked provider responses. These checks do not exercise deployed Redis transactions, distributed socket revocation or real webhook delivery. Verify those separately in staging with a test channel and two signed-in browsers.

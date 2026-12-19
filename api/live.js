@@ -164,6 +164,7 @@ const num = v => Number.isFinite(v) ? Math.round(v * 10) / 10 : 0
 const spot = m => ({ ph: num(m.ph), on: isId(m.on) ? m.on : null })
 
 const receive = (ws, m) => {
+  if (ws.readyState !== 1) return
   if (m.t === 'hello') return hello(ws, m)
   if (!ws.room) return
   const id = ws.me.id
@@ -183,26 +184,56 @@ const receive = (ws, m) => {
 async function check(req) {
   const request = new Request('http://local/api/live', { headers: req.headers })
   peers.set(request, req.socket.remoteAddress)
-  return (await access(request)).status
+  return access(request)
 }
 
 const server = http.createServer(async (req, res) => {
-  const status = await check(req)
+  const { status } = await check(req)
   res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' })
   res.end(JSON.stringify({ ready: status === 200 && ready() }))
 })
 const wss = new WebSocketServer({ noServer: true, maxPayload: 1500000 })
 
+let revocations
+function listenRevocations(sub) {
+  revocations ??= sub.subscribe('phaseline:revoke', text => {
+    const { id, gen } = JSON.parse(text)
+    for (const ws of wss.clients) {
+      if (ws.account.id === id && ws.account.gen <= gen) ws.close(4003)
+    }
+  }).catch(error => {
+    revocations = null
+    throw error
+  })
+  return revocations
+}
+
 server.on('upgrade', async (req, socket, head) => {
   socket.on('error', () => socket.destroy())
-  const status = await check(req)
+  const { status, id, record } = await check(req)
   const origin = process.env.DISCORD_REDIRECT_URI
   if (status !== 200 || !ready() || !origin || req.headers.origin !== URL.parse(origin)?.origin ||
       req.url.split('?')[0] !== '/api/live') {
     const code = status === 200 ? 403 : status
     return socket.end('HTTP/1.1 ' + code + ' ' + http.STATUS_CODES[code] + '\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n')
   }
-  wss.handleUpgrade(req, socket, head, ws => wss.emit('connection', ws))
+  try {
+    const sub = await subscriber()
+    await listenRevocations(sub)
+    wss.handleUpgrade(req, socket, head, ws => {
+      ws.account = { id, gen: record.gen }
+      wss.emit('connection', ws)
+      const verify = async () => {
+        const auth = await check(req)
+        if (auth.status !== 200 || auth.record.gen !== record.gen) ws.close(4003)
+      }
+      const timer = setInterval(verify, 15000)
+      ws.once('close', () => clearInterval(timer))
+      verify()
+    })
+  } catch {
+    socket.destroy()
+  }
 })
 
 wss.on('connection', ws => {

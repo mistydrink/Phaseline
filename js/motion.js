@@ -1,4 +1,11 @@
-export const calm = matchMedia('(prefers-reduced-motion: reduce)')
+import './a11y-account.js'
+
+const system = matchMedia('(prefers-reduced-motion: reduce)')
+export const calm = {
+  get matches() {
+    return system.matches || document.documentElement.classList.contains('calm')
+  }
+}
 export const ease = 'cubic-bezier(.2,.8,.2,1)'
 
 const run = (node, frames, time, fill = 'none') => {

@@ -1,3 +1,4 @@
+import * as account from './api/account.js'
 import http from 'node:http'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { extname, join } from 'node:path'
@@ -32,6 +33,7 @@ const server = http.createServer(async (req, res) => {
     if (['/', '/index.html', '/login', '/terms', '/privacy', '/api/page'].includes(path)) return await send(await page(request))
     if (path === '/api/login' && req.method === 'POST') return await send(await login(request))
     if (path === '/api/callback' && req.method === 'GET') return await send(await callback(request))
+    if (['/api/account', '/account'].includes(path) && ['GET', 'POST'].includes(req.method)) return send(await account[req.method](request))
     if (path === '/api/live') return live.emit('request', req, res)
     if (path.startsWith('/api/') || path.startsWith('/local/')) {
       if (path === '/api/miro') return await send(await miro.GET(request))
