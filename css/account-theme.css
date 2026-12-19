@@ -1,0 +1,60 @@
+.account-menu, .account-dialog, .account-confirm {
+  font-family: "IBM Plex Sans", sans-serif;
+  color: var(--text);
+  background: var(--panel);
+  border-color: var(--line);
+  font-variant-numeric: tabular-nums;
+}
+.account-menu { box-shadow: 0 8px 24px #0009; max-height: calc(100dvh - 80px); overflow: auto }
+.account-menu .account-face { width: 48px; height: 48px }
+.account-face { border-radius: 50%; object-fit: cover }
+.account-face.broken {
+  content: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-5 -5 34 34'%3E%3Cpath fill='none' stroke='%23a3a9ae' stroke-width='1.55' stroke-linecap='round' d='M12 4a4 4 0 100 8 4 4 0 000-8zM4 21a8 7 0 0116 0'/%3E%3C/svg%3E");
+}
+.account-dialog .account-nav [role=tab]:focus-visible { outline-offset: -2px }
+.account-id strong { letter-spacing: -.02em }
+.account-id span, .account-copy-status { color: var(--soft) }
+.account-copy-status { font-size: .8125rem }
+.account-dialog .account-rows { border: 0; margin: 0 }
+.account-dialog .account-rows > div { border: 0; min-height: 32px; font-size: .875rem }
+.account-dialog .account-rows dd { gap: 3px; flex-wrap: wrap }
+.account-dialog [data-pane=profile] .account-form { border-top: 1px solid var(--line); padding-top: 18px }
+.account-confirm form { display: grid; gap: 20px }
+.account-field input[name=name], .account-confirm input {
+  font-size: 1rem;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--line);
+  min-width: 0;
+  width: 100%;
+}
+.account-danger button, .account-danger button.danger, .account-actions button {
+  background: transparent;
+  border: 1px solid var(--line);
+  color: var(--text);
+}
+.account-nav [role=tab][aria-selected=true] { background: var(--raise) }
+.account-trigger:focus-visible, :is(.account-dialog,.account-menu,.account-confirm) :focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+}
+.account-menu [role=menuitem] { transition: transform 150ms var(--out) }
+.account-menu [role=menuitem]:active { transform: scale(.97) }
+@media (hover:hover) and (pointer:fine) {
+  .account-danger button:not(:disabled):hover, .account-actions button:not(:disabled):hover {
+    background: var(--raise);
+    color: var(--text);
+  }
+}
+@media (pointer:coarse) {
+  .account-dialog button, .account-confirm button, .account-trigger, .account-choice span { min-height: 44px; min-width: 44px }
+}
+html.calm *, html.calm *::before, html.calm *::after, html.calm dialog::backdrop { transition: none !important; animation: none !important }
+html.calm::view-transition-group(*), html.calm::view-transition-old(*), html.calm::view-transition-new(*) {
+  transition: none !important;
+  animation: none !important;
+  scroll-behavior: auto !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .account-menu, .account-dialog, .account-dialog *, .account-confirm, .account-trigger { transition: none !important; animation: none !important }
+}
