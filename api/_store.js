@@ -1,4 +1,4 @@
-import { createClient } from 'redis'
+import { createClient, WatchError } from 'redis'
 import { createHash, randomInt, timingSafeEqual } from 'node:crypto'
 
 const life = 60 * 60 * 24 * 60
@@ -43,3 +43,29 @@ export const address = headers => {
 }
 
 export const reply = (body, status = 200) => Response.json(body, { status, headers: { 'cache-control': 'no-store' } })
+
+export const userKey = id => 'phaseline:user:' + id
+export const indexKey = id => 'phaseline:sessions:' + id
+export const generation = id => 'phaseline:generation:' + id
+export const prefsKey = id => 'phaseline:prefs:' + id
+export const notifications = id => 'phaseline:notifications:' + id
+
+export async function atomic(db, keys, work) {
+  if (db.transaction) return db.transaction(work)
+  const client = await db.duplicate().on('error', () => {}).connect()
+  try {
+    for (let attempt = 0; ; attempt++) {
+      await client.watch(keys)
+      const tx = client.multi()
+      const result = await work(client, tx)
+      try {
+        await tx.exec()
+        return result
+      } catch (error) {
+        if (!(error instanceof WatchError) || attempt >= 15) throw error
+      }
+    }
+  } finally {
+    if (client.isOpen) client.destroy()
+  }
+}
