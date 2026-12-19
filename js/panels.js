@@ -2,6 +2,7 @@ import { icon } from './icons.js'
 import { units, affiliations, echelons, symbolIcon } from './symbols.js'
 import { esc } from './render.js'
 import { nameOf } from './board.js'
+import { avatar } from './account.js'
 
 export const ui = { views: {}, shell: {} }
 let loading
@@ -186,7 +187,8 @@ export const layerPanel = view('layerPanel', layerPanelBase)
 export const chatPanel = view('chatPanel', chatPanelBase)
 export const tabsPanel = view('tabsPanel', tabsBase)
 export const barPanel = view('barPanel', barBase)
-export const sharePanel = view('sharePanel', shareBase)
+const shareView = view('sharePanel', shareBase)
+export const sharePanel = s => shareView(s) + '<i class="sep account-sep"></i>' + avatar()
 export const phasePanel = view('phasePanel', phaseBase)
 export const usersPanel = view('usersPanel', usersBase)
 export const zoomPanel = view('zoomPanel', zoomBase)

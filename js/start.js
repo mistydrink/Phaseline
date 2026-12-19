@@ -1,4 +1,5 @@
 import { prefs } from './store.js'
+import { account, stored } from './prefs.js'
 import { body } from './render.js'
 import { editorShell } from './shell.js'
 import { tools, button } from './panels.js'
@@ -36,7 +37,13 @@ const preview = (node, mode) => {
   if (strat) node.querySelectorAll('.slide canvas').forEach((c,n) => { c.outerHTML = map(n) })
 }
 
-export const start = (root, next) => {
+export const start = async (root, next) => {
+  const me = await account()
+  const saved = me && stored(me.id)?.ui
+  if (saved) {
+    prefs.ui = saved
+    return void setTimeout(next)
+  }
   root.innerHTML = `<main class="start"><h1>What do you primarily use?</h1><div class="choices">
     ${['miro','strat'].map(mode => `<div class="choice"><div class="shot" inert aria-hidden="true"><div class="editor ${mode}"></div></div><button type="button" data-ui="${mode}">${mode === 'miro' ? 'Miro' : 'StratSketch'}</button></div>`).join('')}
   </div></main>`

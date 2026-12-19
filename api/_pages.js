@@ -54,18 +54,22 @@ const documents = {
 <h2>Your boards</h2>
 <p>Only upload material you have permission to use. Anyone with an edit link can change the shared board. Export a copy of work you want to keep.</p>
 <h2>Access restrictions</h2>
-<p>Do not disrupt the service, interfere with other people?s boards or bypass access restrictions. We may restrict access by IP address or Discord ID.</p>
+<p>Do not disrupt the service, interfere with other people&rsquo;s boards or bypass access restrictions. We may restrict access by IP address or Discord ID.</p>
 <h2>Questions and appeals</h2>
 <p>DM misty_drink on Discord about these terms or to appeal a restriction.</p>`],
   privacy: ['Privacy Policy', `
 <h2>Discord sign-in</h2>
-<p>[Legal entity] stores your Discord ID, username, avatar identifier and first sign-in time to identify your account. We use Discord?s identify permission and discard the access token after retrieving your profile.</p>
+<p>[Legal entity] stores your Discord ID, username, display name, avatar identifier and sign-in times to identify your account. Sign-in times are your first, previous and most recent sign-in and how many times you have signed in. We use Discord&rsquo;s identify permission and discard the access token after retrieving your profile.</p>
+<h2>Sign-in notifications</h2>
+<p>Every successful sign-in sends an administrative notification to a restricted Discord channel. It contains your Discord username, Discord ID, avatar and sign-in times. Only Phaseline administrators can read that channel.</p>
+<h2>Account settings</h2>
+<p>We store the Phaseline display name you choose and your preferences: starting board type, interface, shortcut hints and reduced motion. A copy is kept in your browser.</p>
 <h2>Security and access</h2>
-<p>We use your IP address to limit requests and check access. We store IP addresses and Discord IDs for bans. A browser cookie links you to your session for up to seven days.</p>
+<p>We use your IP address to limit requests and check access. We store IP addresses and Discord IDs for bans. A browser cookie links you to your session for up to seven days. For each session we keep its start and expiry time and a coarse device label made of the browser and operating system names, never the full browser details.</p>
 <h2>Boards and imports</h2>
 <p>Local boards stay in your browser. Sharing sends board content and chat to the service. A Miro import uses the token you provide to read your board and images. We do not save that token.</p>
 <h2>Retention and deletion</h2>
-<p>We keep account and ban records for [retention period]. To request deletion or appeal a ban, DM misty_drink on Discord.</p>`]
+<p>We keep account and ban records for [retention period]. You can delete your account from Account Settings. Deleting removes your profile, preferences and sessions and signs you out everywhere. Ban records are kept after deletion so restrictions still apply. To appeal a ban, DM misty_drink on Discord.</p>`]
 }
 
 export function legal(view) {
